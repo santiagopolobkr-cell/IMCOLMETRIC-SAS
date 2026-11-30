@@ -242,7 +242,7 @@ function impDriveEjecutar_(simular) {
       const g = grupos[k];
       resumen.encuestas++;
       filas.VENTAS_POSTVENTA.push(fila("VENTAS_POSTVENTA", { ID_POST: "PV-" + ("00000" + (++maxPV)).slice(-5), PERIODO: g.periodo, CLIENTE_NIT: g.nit,
-        CLIENTE: g.cliente, ID_SOLICITUDES: g.ids.join(", "), F_ENVIO: "", ESTADO: "Pendiente envío" }));
+        CLIENTE: g.cliente, ID_SOLICITUDES: g.ids.join(", "), F_ENVIO: "", ESTADO: (typeof ventasPeriodo_ === "function" && g.periodo < ventasPeriodo_(new Date())) ? "Finalizada" : "Pendiente envío" }));
     });
 
     // ---------- Almacén: cada OT entra al almacén y cierra allí su flujo (despachada) ----------

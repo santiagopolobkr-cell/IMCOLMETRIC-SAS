@@ -403,7 +403,7 @@ function ventasVistaHtml_() {
   <section id="v-postventa" class="vista">
     <div class="barra">
       <label>Periodo<input id="pv-periodo" placeholder="2026-S1"></label>
-      <label>Estado<select id="pv-estado"><option value="">Todos</option><option>Pendiente envío</option><option>Enviada</option><option>Enviada (recordatorio)</option><option>Respondida</option></select></label>
+      <label>Estado<select id="pv-estado"><option value="">Todos</option><option>Pendiente envío</option><option>Enviada</option><option>Enviada (recordatorio)</option><option>Respondida</option><option>Finalizada</option></select></label>
       <label><span>&nbsp;</span><button class="btn" onclick="cargarPostventa()">Filtrar</button></label>
       <label><span>&nbsp;</span><button class="btn sec" onclick="generarEncuestas()">Generar encuestas del semestre anterior</button></label>
       <label class="derecha"><span>&nbsp;</span><a id="pv-pqrsf" target="_blank" class="btn sec" style="text-decoration:none">Gestor PQRSF</a></label>
@@ -1895,10 +1895,16 @@ function cargarPostventa(){
       var cal = Number(p.CALIFICACION);
       h += '<tr><td>' + esc(p.ID_POST) + '</td><td>' + esc(p.PERIODO) + '</td><td>' + esc(p.CLIENTE) + '</td><td>' + esc(p.ID_SOLICITUDES) + '</td><td>' + fFecha(p.F_ENVIO) + '</td><td>' + fFecha(p.F_RESPUESTA) + '</td><td>' + (p.CALIFICACION !== '' ? '<span class="chip ' + (cal >= 4 ? 'verde' : (cal <= 2 ? 'rojo' : 'amarillo')) + '">' + esc(p.CALIFICACION) + ' / 5</span>' : '') + '</td><td>' + esc(p.COMENTARIOS) + '</td><td>' +
         (p.PQRSF_NUM ? (p.PQRSF_ENLACE ? '<a target="_blank" href="' + esc(p.PQRSF_ENLACE) + '">' + esc(p.PQRSF_NUM) + '</a>' : esc(p.PQRSF_NUM)) + '<br><small>' + esc(p.PQRSF_TIPO) + ' · ' + esc(p.PQRSF_ESTADO) + '</small>' : '') + '</td><td>' + esc(p.ESTADO) + '</td>' +
-        '<td style="white-space:nowrap"><button class="btn mini" onclick="formEncuesta(' + i + ')">Respuesta</button> <button class="btn mini sec" onclick="formPqrsf(' + i + ')">PQRSF</button></td></tr>';
+        '<td style="white-space:nowrap"><button class="btn mini" onclick="formEncuesta(' + i + ')">Respuesta</button> <button class="btn mini sec" onclick="formPqrsf(' + i + ')">PQRSF</button>' +
+        (p.ESTADO !== 'Finalizada' ? ' <button class="btn mini sec" onclick="finalizarPost(' + i + ')">Finalizar</button>' : '') + '</td></tr>';
     });
     $('pv-tabla').innerHTML = h + '</tbody>';
   });
+}
+function finalizarPost(i){
+  var p = LISTA_PV[i];
+  if (!confirm('¿Marcar como «Finalizada» la encuesta ' + p.ID_POST + ' de ' + p.CLIENTE + '?')) return;
+  srv('ventasFinalizarPostventa', [p.ID_POST], function(){ toast('Encuesta finalizada.'); cargarPostventa(); });
 }
 function formEncuesta(i){
   var p = LISTA_PV[i];

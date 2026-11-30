@@ -1926,9 +1926,34 @@ function ventasGuardarTercerizado(id, t) { seguridadRPC_();
 
 /* ===================================== POSTVENTA (5.10) ============================= */
 
+// Encuestas de semestres anteriores que quedaron «Pendiente envío» (cargadas del histórico): ya se enviaron → «Finalizada»
+function ventasFinalizarPostventaAnterior_() {
+  var actual = ventasPeriodo_(new Date()), n = 0;
+  ventasLeer_('POSTVENTA').forEach(function (p) {
+    if (p.ESTADO === 'Pendiente envío' && p.PERIODO && String(p.PERIODO) < actual) {
+      ventasActualizarFila_('POSTVENTA', p._fila, { ESTADO: 'Finalizada' }); n++;
+    }
+  });
+  return n;
+}
+/** Desde el editor: pasa a «Finalizada» las encuestas de semestres anteriores que siguen «Pendiente envío». */
+function ventasFinalizarPostventaHistorica() { seguridadRPC_();
+  return ventasConLock_(function () { return ventasFinalizarPostventaAnterior_() + ' encuesta(s) de semestres anteriores pasaron a «Finalizada».'; });
+}
+/** Cierra una encuesta de postventa (ya enviada / gestionada). */
+function ventasFinalizarPostventa(idPost) { seguridadRPC_();
+  return ventasRespuesta_(function () {
+    var p = ventasBuscar_('POSTVENTA', 'ID_POST', idPost);
+    if (!p) throw new Error('Registro de postventa no encontrado.');
+    ventasActualizarFila_('POSTVENTA', p._fila, { ESTADO: 'Finalizada' });
+    return true;
+  });
+}
+
 function ventasListarPostventa(filtros) { seguridadRPC_();
   return ventasRespuesta_(function () {
     filtros = filtros || {};
+    ventasConLock_(ventasFinalizarPostventaAnterior_);
     return ventasLeer_('POSTVENTA').filter(function (p) {
       if (filtros.periodo && p.PERIODO !== filtros.periodo) return false;
       if (filtros.estado && p.ESTADO !== filtros.estado) return false;
@@ -3483,7 +3508,7 @@ function ventasLlamar(usuario, fn, args) { seguridadRPC_();
       ventasConsultarCotizacion: ventasConsultarCotizacion, ventasAsociarCotizacion: ventasAsociarCotizacion,
       ventasCotDatos: ventasCotDatos, ventasCotGuardar: ventasCotGuardar, ventasCotGuardarPdf: ventasCotGuardarPdf, ventasCotCambiarEstado: ventasCotCambiarEstado,
       ventasPortafolioGuardar: ventasPortafolioGuardar, ventasPortafolioEliminar: ventasPortafolioEliminar, ventasPortafolioImportar: ventasPortafolioImportar,
-      ventasPortafolioCargarFO005: ventasPortafolioCargarFO005
+      ventasPortafolioCargarFO005: ventasPortafolioCargarFO005, ventasFinalizarPostventa: ventasFinalizarPostventa
     };
     if (!funciones[fn]) return { ok: false, error: 'Acción no permitida: ' + fn };
     // Permisos del portal (hoja PERMISOS de Calidad): crear / editar en Ventas
@@ -3496,7 +3521,7 @@ function ventasLlamar(usuario, fn, args) { seguridadRPC_();
       ventasVincularSC: 'editar', ventasUnirSolicitudAOT: 'eliminar', ventasDefinirRuta: 'editar', ventasRegistrarSC: 'editar', ventasPrepararSolicitud: 'crear',
       ventasLeerCotizacionArchivo: 'editar', ventasPrepararCotizacion: 'editar', ventasAsociarCotizacion: 'editar', ventasReservarConsecutivo: 'editar',
       ventasCotGuardar: 'crear', ventasCotGuardarPdf: 'editar', ventasCotCambiarEstado: 'editar',
-      ventasPortafolioGuardar: 'editar', ventasPortafolioEliminar: 'editar', ventasPortafolioImportar: 'editar', ventasPortafolioCargarFO005: 'editar' }[fn];
+      ventasPortafolioGuardar: 'editar', ventasPortafolioEliminar: 'editar', ventasPortafolioImportar: 'editar', ventasPortafolioCargarFO005: 'editar', ventasFinalizarPostventa: 'editar' }[fn];
     if (accionPerm && typeof exigirPermiso === 'function') exigirPermiso(usuario, 'ven', accionPerm);
     VENTAS_SESION = u;
     var r = funciones[fn].apply(null, args || []);
