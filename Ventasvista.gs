@@ -1652,8 +1652,14 @@ function pintarDetalle(sub){
       '<button class="btn sec" onclick="formNota()">Nota</button>' +
     '</div></div>';
   var flags = '';
-  if (s.ACT_FO003 === 'PENDIENTE' || s.ACT_FO004 === 'PENDIENTE') flags += '<div class="aviso adv">Modificación de alcance (5.6): actualizar ' + (s.ACT_FO003 === 'PENDIENTE' ? 'GCV-FO-003 ' : '') + (s.ACT_FO004 === 'PENDIENTE' ? 'GCV-FO-004' : '') + '. Use la pestaña Documentos para regenerarlos.</div>';
-  if (s.REVISION_CONTRATO_REABIERTA === 'SÍ') flags += '<div class="aviso err">Revisión del contrato reabierta (5.5): registre la re-revisión en la pestaña "Revisión" antes de emitir resultados.</div>';
+  // Última modificación (alcance o contrato): a quién avisó el sistema
+  var ultMod = DET.historial.filter(function(x){ return /^Modificación del (alcance|contrato)/.test(String(x.ACCION)); }).slice(-1)[0];
+  var avisoMod = ultMod ? (String(ultMod.OBSERVACION).match(/(Avisado automáticamente:[^.]*|No se envió el aviso automático)(\.[^]*)?$/) || [])[0] || '' : '';
+  if (s.ACT_FO003 === 'PENDIENTE' || s.ACT_FO004 === 'PENDIENTE') flags += '<div class="aviso adv">Modificación de alcance (5.6): la solicitud quedó en la <b>versión V' + esc(s.VERSION) + '</b> (la anterior se guarda en la pestaña Versiones). ' +
+    'Actualice ' + (s.ACT_FO003 === 'PENDIENTE' ? 'la cotización GCV-FO-003' + (s.NUM_COTIZACION_DOC ? ' N° ' + esc(s.NUM_COTIZACION_DOC) : '') + ' ' : '') + (s.ACT_FO003 === 'PENDIENTE' && s.ACT_FO004 === 'PENDIENTE' ? 'y ' : '') + (s.ACT_FO004 === 'PENDIENTE' ? 'el GCV-FO-004' : '') + ' (pestaña Documentos).' +
+    (s.COT_CANTIDAD && DET.equipos.reduce(function(a, e){ return a + (Number(e.CANTIDAD) || 1); }, 0) !== s.COT_CANTIDAD ? ' La cotización tiene <b>' + s.COT_CANTIDAD + '</b> equipo(s) y la solicitud ahora <b>' + DET.equipos.reduce(function(a, e){ return a + (Number(e.CANTIDAD) || 1); }, 0) + '</b>.' : '') +
+    (avisoMod ? '<br>📣 ' + esc(avisoMod) : '') + '</div>';
+  if (s.REVISION_CONTRATO_REABIERTA === 'SÍ') flags += '<div class="aviso err">Revisión del contrato reabierta (5.5): el trabajo ya había iniciado, así que antes de emitir resultados el laboratorio debe confirmar de nuevo la capacidad. <button class="btn mini" onclick="subTab(\'revision\')">Ir a Revisión</button></div>';
   if (s.TIPO_CIERRE === 'Desistimiento') flags += '<div class="aviso err">Cerrada por desistimiento. Motivo: ' + esc(s.MOTIVO_CIERRE) + '</div>';
   if (/^NO APLICA/.test(String(s.ACT_FO003 || ''))) flags += '<div class="aviso ok">Orden de servicio por contrato: <b>sin cotización</b>. La revisión y aceptación están cubiertas por el ' + esc(s.TIPO_ACEPTACION) + ' N° <b>' + esc(s.NUM_CONTRATO) + '</b>' + (s.NUM_OT ? ' · OT <b>' + esc(s.NUM_OT) + '</b>' : '') + '.</div>';
   if (!s.NUM_OT && !s.NUM_COTIZACION_DOC && ['Recibida', 'En revisión de requisitos'].indexOf(s.ESTADO) > -1) flags += '<div class="aviso info">📦 ¿Esta solicitud (SC) pertenece a una orden de trabajo que ya existe? <button class="btn mini" onclick="formUnirOT()">Unir a su OT</button></div>';
@@ -1670,7 +1676,7 @@ function pintarDetalle(sub){
     flags += '<div class="aviso adv">La solicitud de calibración <b>' + esc(s.CONSECUTIVO_FO004) + '</b> (GCV-FO-004) se creó sobre la cotización N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b>: es la aceptación del cliente y la revisión de requisitos ya se hizo al cotizar. <button class="btn mini ok" onclick="aceptarFO004()">Registrar aceptación y crear la OT</button></div>';
   if (s.LLEGADA_VENCIDA) flags += '<div class="aviso err">⏰ La fecha estimada de llegada de los equipos (<b>' + esc(fFecha(s.F_PROGRAMADA)) + '</b>) ya pasó y el Almacén no ha registrado la recepción de la ' + esc(s.NUM_OT || 'OT') + '. <button class="btn mini" onclick="formSegLlegada(\'' + esc(s.ID) + '\', \'' + esc(String(s.F_PROGRAMADA || '').substring(0,10)) + '\')">Registrar seguimiento</button></div>';
   var cantDet = DET.equipos.reduce(function(a, e){ return a + (Number(e.CANTIDAD) || 1); }, 0);
-  if (s.COT_CANTIDAD && cantDet !== s.COT_CANTIDAD) flags += '<div class="aviso err">⚠ La cotización N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b> tiene <b>' + s.COT_CANTIDAD + '</b> equipo(s) a calibrar y esta solicitud tiene <b>' + cantDet + '</b>. Complete los equipos en la pestaña <b>Equipos</b> (puede exportar el listado a Excel, diligenciarlo y cargarlo) o, si el cliente cambió la cantidad, registre la modificación del alcance (5.6).</div>';
+  if (s.COT_CANTIDAD && cantDet !== s.COT_CANTIDAD && s.ACT_FO003 !== 'PENDIENTE') flags += '<div class="aviso err">⚠ La cotización N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b> tiene <b>' + s.COT_CANTIDAD + '</b> equipo(s) a calibrar y esta solicitud tiene <b>' + cantDet + '</b>. Complete los equipos en la pestaña <b>Equipos</b> (puede exportar el listado a Excel, diligenciarlo y cargarlo) o, si el cliente cambió la cantidad, registre la modificación del alcance (5.6).</div>';
   if (s.AVANCE_ALMACEN) flags += '<div class="aviso info">📦 Almacén · ' + esc(s.NUM_OT) + ': ' + esc(s.AVANCE_ALMACEN.resumen) + '. Los estados En ejecución, Resultados emitidos y Entregada los mueve el Almacén.</div>';
   if (s.URL_COTIZACION) flags += '<div class="aviso info">💲 Cotización cargada' + (s.NUM_COTIZACION_DOC ? ' N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b>' : '') + ': <a href="' + esc(s.URL_COTIZACION) + '" target="_blank">Ver cotización</a></div>';
   if (s.URL_SOLICITUD_CLIENTE) flags += '<div class="aviso info">📄 Documento con que el cliente pidió el servicio: <a href="' + esc(s.URL_SOLICITUD_CLIENTE) + '" target="_blank">Ver solicitud del cliente</a></div>';
@@ -1681,7 +1687,7 @@ function pintarDetalle(sub){
        '<div class="hito' + (s.F_COMPROMISO ? ' hecho' : '') + '"><b>Compromiso</b>' + fFecha(s.F_COMPROMISO) + '</div></div>' + rutaHtml(s) + '</div>';
 
   // Con cotización la revisión (5.2) ya se hizo al cotizar: en su lugar se reparte lo cotizado entre laboratorio y sitio
-  var desdeCot = !!(s.NUM_COTIZACION_DOC && !DET.revisiones.length);
+  var desdeCot = !!(s.NUM_COTIZACION_DOC && !DET.revisiones.length && s.REVISION_CONTRATO_REABIERTA !== 'SÍ');
   var tabs = [['general','General'],['timeline','Línea de tiempo'],['equipos','Equipos (' + DET.equipos.length + ')']].concat(desdeCot ? [] : [['revision','Revisión (' + DET.revisiones.length + ')']]).concat([['lugar','Lab / Sitio']],[['conformidad','Conformidad'],['terc','Tercerizados (' + DET.tercerizados.length + ')'],['docs','Documentos'],['versiones','Versiones (' + DET.versiones.length + ')'],['post','Postventa']]);
   sub = sub || 'general';
   h += '<div class="subtabs">' + tabs.map(function(t){ return '<button data-s="' + t[0] + '" class="' + (t[0] === sub ? 'activo' : '') + '" onclick="subTab(\'' + t[0] + '\')">' + esc(t[1]) + '</button>'; }).join('') + '</div>';
@@ -1709,7 +1715,7 @@ function pintarDetalle(sub){
   // Equipos
   h += '<div class="subvista" id="sv-equipos"><div class="tarjeta">' +
     (['Recibida','En revisión de requisitos'].indexOf(s.ESTADO) > -1 ? '<div class="aviso info">Antes de emitir la cotización puede editar libremente los equipos.</div>' :
-     '<div class="aviso adv">La cotización ya fue emitida: cualquier cambio se registra como <b>modificación del alcance (5.6)</b>, genera una nueva versión, guarda la anterior, marca GCV-FO-003/004 para actualizar y notifica al laboratorio.' + (s.TRABAJO_INICIADO ? ' <b>El trabajo ya inició:</b> se reabrirá la revisión del contrato (5.5).' : '') + '</div>') +
+     '<div class="aviso adv">La cotización ya fue emitida: cualquier cambio se registra como <b>modificación del alcance (5.6)</b>: crea una nueva versión <b>de esta solicitud</b> (la anterior queda en la pestaña Versiones), marca la cotización GCV-FO-003 y el GCV-FO-004 para actualizar y el sistema avisa al laboratorio.' + (s.TRABAJO_INICIADO ? ' <b>El trabajo ya inició:</b> se reabrirá la revisión del contrato (5.5).' : '') + '</div>') +
     '<div id="dt-equipos"></div><div class="acciones" style="margin-top:10px"><button class="btn" onclick="guardarEquiposDet()">Guardar equipos</button></div>' +
     '<h3 style="margin-top:14px">Fechas compromiso por equipo</h3><div class="tabla-cont"><table><thead><tr><th>Ítem</th><th>Equipo</th><th>Magnitud</th><th>Servicio</th><th>Plazo</th><th>Compromiso</th><th>Estado</th></tr></thead><tbody>' +
     DET.equipos.map(function(e){ return '<tr><td>' + esc(e.ITEM) + '</td><td>' + esc(e.EQUIPO) + ' ' + esc(e.SERIE) + '</td><td>' + esc(e.MAGNITUD) + '</td><td>' + esc(e.TIPO_SERVICIO) + '</td><td>' + esc(e.PLAZO_DIAS) + ' d háb.</td><td>' + (fFecha(e.F_COMPROMISO) || '<i>al registrar llegada</i>') + '</td><td>' + esc(e.ESTADO_EQUIPO) + '</td></tr>'; }).join('') +
