@@ -4612,8 +4612,9 @@ function eliminarOportunidadOP(numero, usuario) { seguridadRPC_();
 }
 
 // ============================================================
-// PERMISOS POR MÓDULO (Crear · Editar · Eliminar)
-// Hoja "PERMISOS": CARGO O USUARIO | MÓDULO | CREAR | EDITAR | ELIMINAR (SI / NO).
+// PERMISOS POR MÓDULO (Crear · Editar · Eliminar · Acceso al módulo)
+// Hoja "PERMISOS": CARGO O USUARIO | MÓDULO | CREAR | EDITAR | ELIMINAR | ACCESO (SI / NO).
+// - ACCESO = NO: el usuario no puede ingresar al módulo. Una fila sin valor en ACCESO (guardada antes) toma el acceso predeterminado.
 // - Una fila con el nombre de USUARIO tiene prioridad sobre la fila de su CARGO.
 // - Si no hay fila para un cargo, aplica lo predeterminado: Gerente y Coordinador de Calidad tienen todo;
 //   los demás cargos pueden crear y editar, pero no eliminar.
@@ -4626,8 +4627,14 @@ const PERM_MODULOS = [
   { id: "op", t: "Acciones de Mejora" }, { id: "ind", t: "Indicadores" }, { id: "aud", t: "Auditoría" },
   { id: "gh", t: "Gestión Humana" }, { id: "cap", t: "Capacitación" }, { id: "nov", t: "Novedades de la plataforma" }, { id: "cmp", t: "Compras" }, { id: "ven", t: "Ventas" }, { id: "alm", t: "Almacén" }
 ];
-const PERM_ACCIONES = ["crear", "editar", "eliminar"];
-const PERM_TXT = { crear: "crear registros", editar: "modificar registros", eliminar: "eliminar o anular registros" };
+const PERM_ACCIONES = ["crear", "editar", "eliminar", "acceso"];
+const PERM_TXT = { crear: "crear registros", editar: "modificar registros", eliminar: "eliminar o anular registros", acceso: "ingresar al módulo" };
+
+// Acceso predeterminado (sin fila en la matriz): todos ingresan, salvo el Director de laboratorio a Ventas
+function permisoAccesoPredeterminado(u, modulo) { seguridadRPC_();
+  if (modulo === "ven" && /^director\b.*laboratorio/.test(normalizar(u && u.cargo))) return false;
+  return true;
+}
 
 function esAdministradorPerm(u) { seguridadRPC_();
   return !!u && (normalizar(u.usuario) === "admin" || normalizar(u.cargo).indexOf("administrador") === 0);
@@ -4654,8 +4661,8 @@ function hojaPermisos(ss) { seguridadRPC_();
   let h = ss.getSheetByName(PERM_HOJA);
   if (!h) {
     h = ss.insertSheet(PERM_HOJA);
-    h.appendRow(["CARGO O USUARIO", "MÓDULO", "CREAR", "EDITAR", "ELIMINAR"]);
-    h.getRange(1, 1, 1, 5).setFontWeight("bold");
+    h.appendRow(["CARGO O USUARIO", "MÓDULO", "CREAR", "EDITAR", "ELIMINAR", "ACCESO"]);
+    h.getRange(1, 1, 1, 6).setFontWeight("bold");
     h.setFrozenRows(1);
   }
   return h;
@@ -4664,9 +4671,10 @@ function hojaPermisos(ss) { seguridadRPC_();
 function filasPermisos(ss) { seguridadRPC_();
   const h = ss.getSheetByName(PERM_HOJA);
   if (!h || h.getLastRow() < 2) return [];
-  return h.getRange(2, 1, h.getLastRow() - 1, 5).getValues()
+  return h.getRange(2, 1, h.getLastRow() - 1, 6).getValues()
     .filter(r => String(r[0]).trim() && String(r[1]).trim())
-    .map(r => ({ quien: String(r[0]).trim(), modulo: String(r[1]).trim(), crear: esValorSi(r[2]), editar: esValorSi(r[3]), eliminar: esValorSi(r[4]) }));
+    .map(r => ({ quien: String(r[0]).trim(), modulo: String(r[1]).trim(), crear: esValorSi(r[2]), editar: esValorSi(r[3]), eliminar: esValorSi(r[4]),
+      acceso: String(r[5] === null || r[5] === undefined ? "" : r[5]).trim() === "" ? null : esValorSi(r[5]) }));
 }
 
 // Permisos efectivos de un usuario: { nc: {crear, editar, eliminar}, ... }
@@ -4674,12 +4682,13 @@ function permisosDeUsuario(u, filas) { seguridadRPC_();
   const out = {};
   const admin = esAdministradorPerm(u);
   PERM_MODULOS.forEach(m => {
-    if (admin) { out[m.id] = { crear: true, editar: true, eliminar: true }; return; }
+    if (admin) { out[m.id] = { crear: true, editar: true, eliminar: true, acceso: true }; return; }
     const delMod = (filas || []).filter(f => normalizar(f.modulo) === m.id);
     const fu = u && delMod.find(f => normalizar(f.quien) === normalizar(u.usuario));
     const fc = u && delMod.find(f => normalizar(f.quien) === normalizar(u.cargo));
     const f = fu || fc;
-    out[m.id] = f ? { crear: f.crear, editar: f.editar, eliminar: f.eliminar } : (m.id === "cap" ? permisoCapPredeterminado(u) : m.id === "nov" ? permisoNovPredeterminado(u) : permisoPredeterminado(u));
+    out[m.id] = f ? { crear: f.crear, editar: f.editar, eliminar: f.eliminar, acceso: f.acceso === null || f.acceso === undefined ? permisoAccesoPredeterminado(u, m.id) : f.acceso }
+      : Object.assign({}, m.id === "cap" ? permisoCapPredeterminado(u) : m.id === "nov" ? permisoNovPredeterminado(u) : permisoPredeterminado(u), { acceso: permisoAccesoPredeterminado(u, m.id) });
   });
   return out;
 }
@@ -4733,14 +4742,15 @@ function obtenerMatrizPermisos(usuario) { seguridadRPC_();
       modulos: PERM_MODULOS, acciones: PERM_ACCIONES, usuarios: usuarios,
       cargos: Object.values(cargos).sort((a, b) => a.localeCompare(b, "es")),
       filas: filas,
-      predeterminados: Object.values(cargos).map(c => ({ cargo: c, admin: esAdministradorPerm({ usuario: "", cargo: c }), p: permisoPredeterminado({ cargo: c }), pcap: permisoCapPredeterminado({ cargo: c }), pnov: permisoNovPredeterminado({ cargo: c }) }))
+      predeterminados: Object.values(cargos).map(c => ({ cargo: c, admin: esAdministradorPerm({ usuario: "", cargo: c }), p: permisoPredeterminado({ cargo: c }), pcap: permisoCapPredeterminado({ cargo: c }), pnov: permisoNovPredeterminado({ cargo: c }),
+        pacc: PERM_MODULOS.reduce((o, m) => { o[m.id] = permisoAccesoPredeterminado({ cargo: c }, m.id); return o; }, {}) }))
     });
   } catch (e) {
     return respuesta(false, null, e.toString());
   }
 }
 
-// filas: [{ quien, modulo, crear, editar, eliminar }] — reemplaza toda la matriz
+// filas: [{ quien, modulo, crear, editar, eliminar, acceso }] — reemplaza toda la matriz
 function guardarMatrizPermisos(usuario, filas) { seguridadRPC_();
   const lock = LockService.getScriptLock();
   try {
@@ -4749,10 +4759,11 @@ function guardarMatrizPermisos(usuario, filas) { seguridadRPC_();
     lock.waitLock(20000);
     const ids = PERM_MODULOS.map(m => m.id);
     const valores = (filas || []).filter(f => String(f.quien || "").trim() && ids.indexOf(f.modulo) !== -1)
-      .map(f => [String(f.quien).trim(), f.modulo, f.crear ? "SI" : "NO", f.editar ? "SI" : "NO", f.eliminar ? "SI" : "NO"]);
+      .map(f => [String(f.quien).trim(), f.modulo, f.crear ? "SI" : "NO", f.editar ? "SI" : "NO", f.eliminar ? "SI" : "NO", f.acceso === false ? "NO" : "SI"]);
     const h = hojaPermisos(SpreadsheetApp.openById(ID_HOJA));
-    if (h.getLastRow() > 1) h.getRange(2, 1, h.getLastRow() - 1, 5).clearContent();
-    if (valores.length) h.getRange(2, 1, valores.length, 5).setValues(valores);
+    h.getRange(1, 6).setValue("ACCESO").setFontWeight("bold");   // hojas creadas antes de la columna de acceso
+    if (h.getLastRow() > 1) h.getRange(2, 1, h.getLastRow() - 1, 6).clearContent();
+    if (valores.length) h.getRange(2, 1, valores.length, 6).setValues(valores);
     return respuesta(true, { filas: valores.length });
   } catch (e) {
     return respuesta(false, null, "Error guardando los permisos: " + e.toString());

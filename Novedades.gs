@@ -317,7 +317,13 @@ const NOV_INICIALES = [
     { titulo: "Equipos que no llegan", texto: "Si pasa la fecha programada (estimada) y el Almacén no ha recibido los equipos, al entrar a Ventas aparece una ventana con esas solicitudes, y al abrir una se pide registrar el seguimiento con el cliente y la nueva fecha estimada. El hito «Programada» se marca en rojo.",
       porque: "Los equipos que no llegan retrasan la programación del laboratorio.", paraque: "Para hacer seguimiento a tiempo con el cliente." },
     { titulo: "Acceso al módulo", texto: "El Director de laboratorio no tiene acceso al módulo de Ventas: al intentar entrar aparece «No tienes Acceso a este módulo».",
-      porque: "Ventas maneja información comercial.", paraque: "Para que cada cargo vea solo lo que le corresponde." }] }
+      porque: "Ventas maneja información comercial.", paraque: "Para que cada cargo vea solo lo que le corresponde." }] },
+  { clave: "2026-11-permisos-acceso-modulo", modulo: "general", titulo: "Permisos: nueva columna «Acceso al módulo»", tipo: "Mejora",
+    resumen: "En Permisos de usuarios cada módulo tiene ahora la columna «Acceso al módulo»: si está apagada, ese cargo o usuario no puede ingresar.", pasos: [
+    { titulo: "Acceso al módulo", texto: "El Administrador enciende o apaga el acceso de cada cargo (o de un usuario con excepción) a cada módulo. Si está apagado, al intentar entrar aparece «No tienes Acceso a este módulo». Con el acceso encendido se pueden ver los registros; crear, editar y eliminar siguen dependiendo de sus columnas. «Solo consulta» deja el acceso encendido y apaga crear, editar y eliminar.",
+      porque: "Algunos cargos no deben ver ciertos módulos (por ejemplo, el Director de laboratorio no ve Ventas).", paraque: "Para que cada quien vea solo los módulos que le corresponden." },
+    { titulo: "Lo que ya estaba guardado", texto: "Los permisos guardados antes conservan el acceso encendido, salvo el Director de laboratorio en Ventas, que queda sin acceso. La hoja PERMISOS agrega la columna ACCESO al guardar.",
+      porque: "Para que nadie pierda acceso por el cambio.", paraque: "Para empezar con la misma configuración de hoy." }] }
 ];
 const NOV_IR_A = { cap: "Capacitación", sol: "Solicitud Documental", gd: "Gestión Documental", doc: "Documentos SGC", gh: "Gestión Humana",
   ind: "Indicadores", aud: "Auditoría", nc: "Acciones Correctivas", op: "Acciones de Mejora", cam: "Gestión del Cambio", mr: "Matriz de Riesgos",

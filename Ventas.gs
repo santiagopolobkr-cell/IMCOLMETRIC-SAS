@@ -3696,11 +3696,13 @@ function ventasVista(usuario) { seguridadRPC_();
   }
   return ventasVistaHtml_();
 }
-// Cargos que no pueden ver el módulo de Ventas (el Administrador del sistema siempre entra)
+// Sin acceso al módulo de Ventas (el Administrador del sistema siempre entra)
 var VENTAS_SIN_ACCESO_MSG = 'No tienes Acceso a este módulo';
 var VENTAS_CARGOS_SIN_ACCESO = /^director\b.*laboratorio/;
+// El acceso lo da la columna «Acceso al módulo» de la matriz de permisos (Code.gs); sin ella, la regla por cargo
 function ventasSinAcceso_(u) {
   if (!u || ventasNorm_(u.usuario) === 'admin' || /^administrador/.test(ventasNorm_(u.cargo))) return false;
+  if (typeof permisoUsuario === 'function') { try { return !permisoUsuario(u.usuario, 'ven', 'acceso'); } catch (e) {} }
   return VENTAS_CARGOS_SIN_ACCESO.test(ventasNorm_(u.cargo));
 }
 

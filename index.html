@@ -9002,7 +9002,7 @@ function pantallaPermisos(){
     var r = JSON.parse(res);
     if(!r.ok){ c.innerHTML = '<div class="ind-loading c-bad">' + esc(r.error) + '</div>'; return; }
     var d = r.data, filas = {};
-    d.filas.forEach(function(f){ (filas[f.quien] = filas[f.quien] || {})[f.modulo] = { crear: f.crear, editar: f.editar, eliminar: f.eliminar }; });
+    d.filas.forEach(function(f){ (filas[f.quien] = filas[f.quien] || {})[f.modulo] = { crear: f.crear, editar: f.editar, eliminar: f.eliminar, acceso: f.acceso }; });
     var pred = {};
     d.predeterminados.forEach(function(x){ pred[x.cargo] = x; });
     PMX = { modulos: d.modulos, cargos: d.cargos, usuarios: d.usuarios, filas: filas, pred: pred, sel: d.cargos[0] || '', cambios: false };
@@ -9014,11 +9014,15 @@ function pmxCargoDe(q){ var u = PMX.usuarios.filter(function(x){ return x.usuari
 function pmxEsAdmin(q){ var c = pmxCargoDe(q); return /^administrador/i.test(normalizarTexto(c)) || q === 'admin'; }
 // Valor efectivo de una celda: fila propia, o (para usuarios) la de su cargo, o el predeterminado
 function pmxValor(q, mod){
-  if(pmxEsAdmin(q)) return { crear: true, editar: true, eliminar: true, origen: 'admin' };
-  if(PMX.filas[q] && PMX.filas[q][mod]) return Object.assign({ origen: 'propio' }, PMX.filas[q][mod]);
-  if(pmxEsUsuario(q)){ var c = pmxCargoDe(q); if(PMX.filas[c] && PMX.filas[c][mod]) return Object.assign({ origen: 'cargo' }, PMX.filas[c][mod]); q = c; }
+  if(pmxEsAdmin(q)) return { crear: true, editar: true, eliminar: true, acceso: true, origen: 'admin' };
+  // Una fila guardada antes de la columna de acceso (acceso vacío) toma el acceso predeterminado del cargo
+  var accPred = function(cargo){ var x = ((PMX.pred[cargo] || {}).pacc || {})[mod]; return x === undefined ? true : !!x; };
+  var conAcc = function(v, cargo){ v = Object.assign({}, v); if(v.acceso === null || v.acceso === undefined) v.acceso = accPred(cargo); return v; };
+  if(PMX.filas[q] && PMX.filas[q][mod]) return Object.assign({ origen: 'propio' }, conAcc(PMX.filas[q][mod], pmxCargoDe(q)));
+  if(pmxEsUsuario(q)){ var c = pmxCargoDe(q); if(PMX.filas[c] && PMX.filas[c][mod]) return Object.assign({ origen: 'cargo' }, conAcc(PMX.filas[c][mod], c)); q = c; }
+  var pacc = ((PMX.pred[q] || {}).pacc || {})[mod];
   var p = (mod === 'cap' ? (PMX.pred[q] || {}).pcap : mod === 'nov' ? (PMX.pred[q] || {}).pnov : (PMX.pred[q] || {}).p) || (mod === 'cap' || mod === 'nov' ? { crear: false, editar: false, eliminar: false } : { crear: true, editar: true, eliminar: false });
-  return { crear: p.crear, editar: p.editar, eliminar: p.eliminar, origen: 'pred' };
+  return { crear: p.crear, editar: p.editar, eliminar: p.eliminar, acceso: pacc === undefined ? true : !!pacc, origen: 'pred' };
 }
 function pintarPermisos(){
   var excepciones = Object.keys(PMX.filas).filter(pmxEsUsuario);
@@ -9029,7 +9033,7 @@ function pintarPermisos(){
   };
   var q = PMX.sel, admin = pmxEsAdmin(q), esU = pmxEsUsuario(q);
   var u = esU ? PMX.usuarios.filter(function(x){ return x.usuario === q; })[0] : null;
-  var acc = [['crear', 'Crear', 'Registrar nuevos registros'], ['editar', 'Editar', 'Modificar registros existentes'], ['eliminar', 'Eliminar', 'Eliminar o anular registros']];
+  var acc = [['crear', 'Crear', 'Registrar nuevos registros'], ['editar', 'Editar', 'Modificar registros existentes'], ['eliminar', 'Eliminar', 'Eliminar o anular registros'], ['acceso', 'Acceso al módulo', 'Si está apagado, el usuario no puede ingresar al módulo']];
   var html = '<div class="pmx">' +
     '<div class="pmx-izq"><div class="pmx-t">Cargos</div>' + PMX.cargos.map(function(c){ return item(c); }).join('') +
     '<div class="pmx-t" style="margin-top:14px">Excepciones por usuario</div>' +
@@ -9050,7 +9054,7 @@ function pintarPermisos(){
             ' onchange="pmxCambiar(\'' + m.id + '\',\'' + a[0] + '\',this.checked)"><i></i></label></td>';
         }).join('') + '<td><span class="pmx-o">' + ({ admin: '', propio: esU ? 'Excepción' : 'Personalizado', cargo: 'Del cargo', pred: 'Predeterminado' })[v.origen] + '</span></td></tr>';
       }).join('') + '</tbody></table>' +
-      '<div class="pmx-nota">Ver y consultar los registros siempre está permitido. Los permisos se validan en el servidor: aunque alguien intente la acción, el sistema la rechaza. ' +
+      '<div class="pmx-nota"><b>Acceso al módulo:</b> si está apagado, el usuario no puede ingresar al módulo (verá «No tienes Acceso a este módulo»). Con el acceso encendido puede ver y consultar los registros; crear, editar y eliminar dependen de las otras columnas. Los permisos se validan en el servidor: aunque alguien intente la acción, el sistema la rechaza. ' +
       'Compras y Ventas además conservan sus propios roles del flujo (aprobaciones, cotizaciones…).</div>' : '<div class="ind-loading">No hay cargos activos</div>') +
     '<div class="pmx-pie"><span id="pmxMsg"></span><button class="sd-btn pri" onclick="pmxGuardar(this)"' + (PMX.cambios ? '' : ' disabled') + '>Guardar permisos</button></div></div></div>';
   document.getElementById('content').innerHTML = html;
@@ -9059,11 +9063,12 @@ function pmxElegir(q){ PMX.sel = q; pintarPermisos(); }
 function pmxAsegurar(q){
   // Una fila guardada puede tener solo algunos módulos: se completan los que falten (F-0002 a F-0004)
   if(!PMX.filas[q]) PMX.filas[q] = {};
-  PMX.modulos.forEach(function(m){ if(!PMX.filas[q][m.id]){ var v = pmxValor(q, m.id); PMX.filas[q][m.id] = { crear: !!v.crear, editar: !!v.editar, eliminar: !!v.eliminar }; } });
+  PMX.modulos.forEach(function(m){ if(!PMX.filas[q][m.id]){ var v = pmxValor(q, m.id); PMX.filas[q][m.id] = { crear: !!v.crear, editar: !!v.editar, eliminar: !!v.eliminar, acceso: v.acceso !== false }; } });
   return PMX.filas[q];
 }
 function pmxCambiar(mod, acc, on){ pmxAsegurar(PMX.sel)[mod][acc] = on; PMX.cambios = true; pintarPermisos(); }
-function pmxTodo(on){ var f = pmxAsegurar(PMX.sel); PMX.modulos.forEach(function(m){ f[m.id] = { crear: on, editar: on, eliminar: on }; }); PMX.cambios = true; pintarPermisos(); }
+// «Dar todo» enciende todo; «Solo consulta» deja el acceso al módulo y apaga crear, editar y eliminar
+function pmxTodo(on){ var f = pmxAsegurar(PMX.sel); PMX.modulos.forEach(function(m){ f[m.id] = { crear: on, editar: on, eliminar: on, acceso: true }; }); PMX.cambios = true; pintarPermisos(); }
 function pmxRestablecer(){ delete PMX.filas[PMX.sel]; PMX.cambios = true; pintarPermisos(); }
 function pmxAgregarUsuario(u){ if(!u) return; PMX.sel = u; pmxAsegurar(u); PMX.cambios = true; pintarPermisos(); }
 function pmxQuitarUsuario(){ delete PMX.filas[PMX.sel]; PMX.sel = PMX.cargos[0] || ''; PMX.cambios = true; pintarPermisos(); }
@@ -9071,7 +9076,7 @@ function pmxGuardar(btn){
   var filas = [];
   Object.keys(PMX.filas).forEach(function(q){
     if(pmxEsAdmin(q)) return;
-    Object.keys(PMX.filas[q]).forEach(function(m){ var v = PMX.filas[q][m]; filas.push({ quien: q, modulo: m, crear: v.crear, editar: v.editar, eliminar: v.eliminar }); });
+    Object.keys(PMX.filas[q]).forEach(function(m){ var v = pmxValor(q, m); filas.push({ quien: q, modulo: m, crear: v.crear, editar: v.editar, eliminar: v.eliminar, acceso: v.acceso !== false }); });
   });
   btn.disabled = true;
   google.script.run.withFailureHandler(function(e){ btn.disabled = false; document.getElementById('pmxMsg').innerText = 'Error: ' + (e.message || e); })
@@ -9083,6 +9088,28 @@ function pmxGuardar(btn){
       cargarPermisos();
     }).guardarMatrizPermisos(obtenerSesion().usuario || '', filas);
 }
+// Acceso al módulo: si el permiso «acceso» está apagado, el módulo no abre y se muestra el aviso
+var PERM_ABRIR = { nc: 'noConformidades', cam: 'gestionCambio', mr: 'matrizRiesgos', op: 'oportunidades', ind: 'indicadores', aud: 'auditoria',
+  gh: 'gestionHumana', cap: 'capacitacion', nov: 'novedades', cmp: 'abrirCompras', ven: 'abrirVentas', alm: 'abrirAlmacen' };
+function puedeAcceder(mod){
+  if(PERM.admin) return true;
+  if(!PERM.permisos) return mod === 'ven' && typeof ventasSinAccesoCargo === 'function' ? !ventasSinAccesoCargo() : true;
+  var p = PERM.permisos[mod];
+  return !p || p.acceso !== false;
+}
+function instalarControlAcceso(){
+  Object.keys(PERM_ABRIR).forEach(function(mod){
+    var fn = PERM_ABRIR[mod], orig = window[fn];
+    if(typeof orig !== 'function' || orig.__controlAcceso) return;
+    var envuelta = function(){
+      if(!puedeAcceder(mod)){ if(typeof avisoSinAccesoModulo === 'function') avisoSinAccesoModulo(); else alert('No tienes Acceso a este módulo'); return; }
+      return orig.apply(this, arguments);
+    };
+    envuelta.__controlAcceso = true;
+    window[fn] = envuelta;
+  });
+}
+window.addEventListener('load', instalarControlAcceso);
 window.__bloquesOK.push('Permisos');
 </script>
 
@@ -9131,7 +9158,7 @@ window.__bloquesOK.push('Almacén (conector)');
 /* ================= MÓDULO DE VENTAS =================
    Vive en sus propios archivos: Ventas.gs (servidor) y Ventasvista.gs (pantalla).
    La pantalla se muestra dentro de un marco para que sus estilos y funciones no se mezclen con el portal. */
-// Cargos sin acceso al módulo de Ventas (la regla también la aplica Ventas.gs en el servidor)
+// Respaldo mientras cargan los permisos: el Director de laboratorio no entra a Ventas (el acceso real lo da la matriz de permisos)
 function ventasSinAccesoCargo(){
   var se = obtenerSesion(), c = String(se.cargo || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (String(se.usuario || '').toLowerCase() === 'admin' || /^administrador/.test(c)) return false;
@@ -9149,7 +9176,7 @@ function avisoSinAccesoModulo(msg){
   document.body.appendChild(d);
 }
 function abrirVentas(){
-  if (ventasSinAccesoCargo()) { avisoSinAccesoModulo(); return; }
+  if (!puedeAcceder('ven')) { avisoSinAccesoModulo(); return; }
   setActive('btnVentas');
   document.getElementById('title').innerText = 'Ventas';
   var cont = document.getElementById('content');
