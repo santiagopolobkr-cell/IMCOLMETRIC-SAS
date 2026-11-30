@@ -792,7 +792,7 @@ function ventasCatalogos() { seguridadRPC_();
       plazos: VENTAS_CFG.MAGNITUDES,
       plazoTercerizado: VENTAS_CFG.PLAZO_TERCERIZADO,
       resultadosRevision: VENTAS_CFG.RESULTADOS_REVISION,
-      reglas: VENTAS_CFG.REGLAS_DECISION, mediosAceptacion: VENTAS_MEDIOS_ACEPTACION,
+      reglas: VENTAS_CFG.REGLAS_DECISION, mediosAceptacion: VENTAS_MEDIOS_ACEPTACION, esAdmin: ventasEsAdmin_(),
       tiposAceptacion: VENTAS_CFG.TIPOS_ACEPTACION,
       tiposContrato: VENTAS_CFG.TIPOS_CONTRATO,
       estadosImportables: VENTAS_ESTADOS_IMPORTABLES,
@@ -1301,6 +1301,15 @@ function ventasCrearSolicitud(datos) { seguridadRPC_();
       if (!c.NIT || !c.NOMBRE) throw new Error('Debe indicar NIT y nombre del cliente.');
       if (!s.CANAL) throw new Error('Debe indicar el canal de recepción.');
       if (!s.COMERCIAL) throw new Error('Debe asignar un comercial responsable.');
+      var numCot0 = !k && datos.fo004 ? String(datos.fo004.NUM_COTIZACION || '').trim() : '';
+      var cot0 = numCot0 ? ventasCotBuscarNum_(numCot0) : null;
+      if (cot0 && !cot0.ID_SOLICITUD && String(cot0.ESTADO || 'Emitida') !== 'Aceptada')
+        throw new Error('La cotización ' + cot0.NUMERO + ' está «' + (cot0.ESTADO || 'Emitida') + '»: primero márquela como «Aceptada» en Cotizaciones y luego registre la Nueva solicitud.');
+      // La solicitud debe traer todos los equipos cotizados (una fila por equipo)
+      if (cot0 && !cot0.ID_SOLICITUD) {
+        var esp0 = ventasCotCantidad_(cot0), reg0 = (datos.equipos || []).reduce(function (a, e) { return a + (ventasNum_(e.CANTIDAD) || 1); }, 0);
+        if (esp0 && reg0 !== esp0) throw new Error('La cotización ' + cot0.NUMERO + ' tiene ' + esp0 + ' equipo(s) a calibrar y la solicitud tiene ' + reg0 + '. Registre todos los equipos cotizados (puede usar «⬇ Exportar a Excel» y «⬆ Cargar Excel») o, si el cliente cambió la cantidad, modifique primero la cotización.');
+      }
       var acep0 = datos.aceptacion || {};
       if (!k && datos.fo004 && String(datos.fo004.NUM_COTIZACION || '').trim() && VENTAS_MEDIOS_ACEPTACION.indexOf(acep0.MEDIO) > 1 &&
         !String(acep0.NUMERO || '').trim() && !(datos.soporteAceptacion && datos.soporteAceptacion.base64))
@@ -1455,6 +1464,8 @@ function ventasDetalle(id) { seguridadRPC_();
       } catch (e) { Logger.log('Ventas: sincronización con el almacén: ' + e); }
     }
     s.AVANCE_ALMACEN = s.NUM_OT ? ventasAvanceAlmacen_(s) : null;
+    var cotD = s.NUM_COTIZACION_DOC ? ventasCotBuscarNum_(String(s.NUM_COTIZACION_DOC)) : null;
+    s.COT_CANTIDAD = cotD ? ventasCotCantidad_(cotD) : 0;
     var a0 = ventasAhora_(); s.LLEGADA_VENCIDA = ventasLlegadaVencida_(s, new Date(a0.getFullYear(), a0.getMonth(), a0.getDate()));
     var sem = ventasSemaforo_(s);
     s.SEMAFORO = sem.color; s.DIAS_TRANSCURRIDOS = sem.transcurridos; s.DIAS_PLAZO = sem.plazo; s.DIAS_RESTANTES = sem.restantes;
@@ -3311,6 +3322,16 @@ function ventasPortafolio_() {
   });
 }
 // El portafolio (precios) solo lo modifican la Gerencia y el Administrador del sistema
+// Equipos a calibrar de una cotización: suma de las cantidades de sus ítems (20 termohigrómetros = 20 equipos)
+function ventasCotCantidad_(c) {
+  var it = []; try { it = JSON.parse(c.ITEMS_JSON || '[]') || []; } catch (e) { it = []; }
+  return it.reduce(function (a, i) { return a + Math.max(1, Math.round(ventasNum_(i.CANTIDAD) || 1)); }, 0);
+}
+// Solo el Administrador del sistema anula cotizaciones
+function ventasEsAdmin_() {
+  var u = VENTAS_SESION || {};
+  return ventasNorm_(u.usuario) === 'admin' || /^administrador/.test(ventasNorm_(u.cargo));
+}
 function ventasPuedePortafolio_() {
   var u = VENTAS_SESION || {};
   return ventasNorm_(u.usuario) === 'admin' || /^administrador/.test(ventasNorm_(u.cargo)) || /^gerent/.test(ventasNorm_(u.cargo));
@@ -3438,6 +3459,11 @@ function ventasCotCambiarEstado(numero, estado, motivo) { seguridadRPC_();
     if (!c) throw new Error('No existe la cotización ' + numero + '.');
     if (c.ID_SOLICITUD) throw new Error('La cotización ya está unida a la solicitud ' + c.ID_SOLICITUD + ': su seguimiento se hace en la solicitud.');
     if ((estado === 'No aceptada' || estado === 'Anulada') && !String(motivo || '').trim()) throw new Error('Indique el motivo.');
+    // Pasos: Emitida → Aceptada (o No aceptada) → Nueva solicitud. Anular, o reabrir una anulada, es solo del Administrador
+    var antes = String(c.ESTADO || 'Emitida');
+    if ((estado === 'Anulada' || antes === 'Anulada') && !ventasEsAdmin_()) throw new Error('Solo el Administrador del sistema puede anular o reabrir una cotización anulada.');
+    if (estado === 'No aceptada' && antes !== 'Emitida') throw new Error('Solo una cotización «Emitida» se marca como no aceptada.');
+    if (estado === 'Aceptada' && antes !== 'Emitida') throw new Error('Solo una cotización «Emitida» se marca como aceptada.');
     ventasActualizarFila_('COTIZACIONES', c._fila, { ESTADO: estado, MOTIVO_ESTADO: String(motivo || '').trim(), ACTUALIZADO_POR: ventasUsuario_(), F_ACTUALIZACION: ventasAhora_() });
     return { numero: String(c.NUMERO), estado: estado };
   });

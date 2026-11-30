@@ -323,7 +323,15 @@ const NOV_INICIALES = [
     { titulo: "Acceso al módulo", texto: "El Administrador enciende o apaga el acceso de cada cargo (o de un usuario con excepción) a cada módulo. Si está apagado, al intentar entrar aparece «No tienes Acceso a este módulo». Con el acceso encendido se pueden ver los registros; crear, editar y eliminar siguen dependiendo de sus columnas. «Solo consulta» deja el acceso encendido y apaga crear, editar y eliminar.",
       porque: "Algunos cargos no deben ver ciertos módulos (por ejemplo, el Director de laboratorio no ve Ventas).", paraque: "Para que cada quien vea solo los módulos que le corresponden." },
     { titulo: "Lo que ya estaba guardado", texto: "Los permisos guardados antes conservan el acceso encendido, salvo el Director de laboratorio en Ventas, que queda sin acceso. La hoja PERMISOS agrega la columna ACCESO al guardar.",
-      porque: "Para que nadie pierda acceso por el cambio.", paraque: "Para empezar con la misma configuración de hoy." }] }
+      porque: "Para que nadie pierda acceso por el cambio.", paraque: "Para empezar con la misma configuración de hoy." }] },
+  { clave: "2026-11-ventas-cotizacion-pasos-equipos-excel", modulo: "ven", titulo: "Ventas: cotización por pasos, equipos completos y listado en Excel", tipo: "Mejora",
+    resumen: "Primero se acepta la cotización y después se registra la solicitud; la solicitud debe traer todos los equipos cotizados y el listado se puede llenar en Excel.", pasos: [
+    { titulo: "Cotización por pasos", texto: "Una cotización emitida muestra «✔ Aceptada» y «✖ No aceptada». Solo cuando está aceptada aparece «➡ Nueva solicitud», y en la Nueva solicitud solo se listan cotizaciones aceptadas. Anular una cotización (o reabrir una anulada) es solo del Administrador.",
+      porque: "La aceptación del cliente va antes de la solicitud de calibración.", paraque: "Para que cada cotización siga su orden y no se anule por error." },
+    { titulo: "Todos los equipos cotizados", texto: "La Nueva solicitud no se registra si la cantidad de equipos no es la de la cotización (por ejemplo, 46 cotizados exigen 46 equipos). En las solicitudes ya creadas con menos equipos, el detalle muestra cuántos faltan.",
+      porque: "Cada equipo cotizado se identifica en la solicitud (marca, modelo, serie, inventario, ubicación).", paraque: "Para que la OT, el almacén y la factura cuadren con lo cotizado." },
+    { titulo: "Listado de equipos en Excel", texto: "En la tabla de equipos (Nueva solicitud y pestaña Equipos) use «⬇ Exportar a Excel» para descargar el listado con los equipos cotizados, diligéncielo (marca, modelo, serie, código de inventario, ubicación, puntos) y cárguelo con «⬆ Cargar Excel»: llena las filas por Ítem y agrega las nuevas.",
+      porque: "Con muchos equipos es lento llenarlos uno por uno.", paraque: "Para que el cliente o el comercial llene el listado en Excel y se cargue de una vez." }] }
 ];
 const NOV_IR_A = { cap: "Capacitación", sol: "Solicitud Documental", gd: "Gestión Documental", doc: "Documentos SGC", gh: "Gestión Humana",
   ind: "Indicadores", aud: "Auditoría", nc: "Acciones Correctivas", op: "Acciones de Mejora", cam: "Gestión del Cambio", mr: "Matriz de Riesgos",

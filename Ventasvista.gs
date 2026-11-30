@@ -578,12 +578,62 @@ function eqEditor(cont, lista){
   (lista && lista.length ? lista : [{}]).forEach(function(e){ h += eqFila(e); });
   h += '</tbody></table></div><div class="acciones" style="margin-top:8px;align-items:center">' +
        '<button class="btn sec mini" onclick="eqAgregar(\'' + cont + '\')">+ Agregar equipo</button>' +
+       '<button class="btn sec mini" title="Descarga el listado actual en Excel para diligenciarlo" onclick="eqExportar(\'' + cont + '\')">⬇ Exportar a Excel</button>' +
+       '<label class="btn sec mini" title="Carga el Excel diligenciado: llena las filas por Ítem y agrega las nuevas">⬆ Cargar Excel<input type="file" hidden accept=".xlsx,.xls,.csv" onchange="eqImportar(\'' + cont + '\', this)"></label>' +
        (serv ? '<select id="' + cont + '-serv" style="max-width:380px"><option value="">Agregar desde portafolio (GCV-FO-005)…</option>' + serv + '</select>' +
        '<button class="btn sec mini" onclick="eqDesdePortafolio(\'' + cont + '\')">Agregar</button>' : '') +
        '<span class="derecha" id="' + cont + '-tot"></span></div>';
   $(cont).innerHTML = h;
   Array.prototype.forEach.call($(cont).querySelectorAll('tbody tr'), function(tr){ eqPlazo(tr.querySelector('select')); });
   eqTotales($(cont).querySelector('table'));
+}
+// Exportar / importar el listado de equipos (Excel): se descarga con las filas actuales, se diligencia y se vuelve a cargar
+function eqTitulo(c){ return String(c[1]).replace(/\*$/, '').replace(/^Cant\.$/, 'Cantidad'); }
+function eqExportar(cont){
+  imCargarXLSX(function(){
+    var filas = eqLeer(cont), cab = ['Ítem'].concat(EQ_COLS.map(eqTitulo));
+    var datos = [cab].concat((filas.length ? filas : [{}]).map(function(e, i){ return [i + 1].concat(EQ_COLS.map(function(c){ return e[c[0]] === undefined ? '' : e[c[0]]; })); }));
+    var ws = XLSX.utils.aoa_to_sheet(datos), wb = XLSX.utils.book_new();
+    ws['!cols'] = cab.map(function(t){ return { wch: Math.max(10, t.length + 4) }; });
+    XLSX.utils.book_append_sheet(wb, ws, 'Equipos');
+    var ref = (val('ns-cot') || (DET && DET.solicitud && DET.solicitud.ID) || 'solicitud').replace(/[^\w-]+/g, '_');
+    XLSX.writeFile(wb, 'Equipos ' + ref + '.xlsx');
+    toast('Listado exportado (' + Math.max(filas.length, 1) + ' fila(s)). Diligéncielo sin cambiar los títulos y cárguelo con «⬆ Cargar Excel».');
+  });
+}
+function eqImportar(cont, inp){
+  var f = inp.files && inp.files[0]; if (!f) return;
+  imCargarXLSX(function(){
+    var r = new FileReader();
+    r.onload = function(){
+      try {
+        var wb = XLSX.read(new Uint8Array(r.result), { type: 'array' }), ws = wb.Sheets[wb.SheetNames[0]];
+        var aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
+        var nrm = function(t){ return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ''); };
+        var h = -1, mapa = {};
+        for (var i = 0; i < Math.min(aoa.length, 15) && h < 0; i++) {
+          var m = {};
+          aoa[i].forEach(function(t, j){ var n = nrm(t); if (n === 'item' || n === 'no' || n === 'n') m.ITEM = j;
+            EQ_COLS.forEach(function(c){ if (n && (n === nrm(eqTitulo(c)) || n === nrm(c[0]) || (c[0] === 'CODIGO_INVENTARIO' && /inventario|placa/.test(n)) || (c[0] === 'SERIE' && /^(serie|serial|noserie|numerodeserie)$/.test(n)))) m[c[0]] = j; }); });
+          if (m.EQUIPO !== undefined || m.SERIE !== undefined) { h = i; mapa = m; }
+        }
+        if (h < 0) throw new Error('No se encontraron los títulos (Equipo, Serie…). Use la plantilla de «⬇ Exportar a Excel».');
+        var act = eqLeer(cont), nuevos = 0, llenas = 0;
+        aoa.slice(h + 1).forEach(function(fila){
+          if (!fila.some(function(v){ return String(v).trim(); })) return;
+          var o = {};
+          EQ_COLS.forEach(function(c){ if (mapa[c[0]] !== undefined) { var v = String(fila[mapa[c[0]]] || '').trim(); if (v !== '') o[c[0]] = v; } });
+          var it = mapa.ITEM !== undefined ? parseInt(fila[mapa.ITEM], 10) : NaN;
+          if (it >= 1 && it <= act.length) { Object.assign(act[it - 1], o); llenas++; }
+          else if (Object.keys(o).length) { act.push(Object.assign({ CANTIDAD: 1, TIPO_SERVICIO: 'Propio' }, o)); nuevos++; }
+        });
+        eqEditor(cont, act);
+        toast('Excel cargado: ' + llenas + ' fila(s) actualizadas y ' + nuevos + ' nueva(s). Revise antes de guardar.');
+      } catch (e) { toast(e.message || String(e), 'err'); }
+      inp.value = '';
+    };
+    r.readAsArrayBuffer(f);
+  });
 }
 function eqAgregar(cont, e){ $(cont).querySelector('tbody').insertAdjacentHTML('beforeend', eqFila(e)); var trs = $(cont).querySelectorAll('tbody tr'); eqPlazo(trs[trs.length-1].querySelector('select')); eqTotales($(cont).querySelector('table')); }
 // Duplica la fila debajo con la misma información (la serie queda vacía porque es única de cada equipo)
@@ -1509,8 +1559,9 @@ function guardarSolicitud(){
   }
   var faltan = nsFaltanFO004(fo4, datos.equipos, !!datos.contrato);
   var cantEq = datos.equipos.reduce(function(a, e){ return a + (Number(e.CANTIDAD) || 1); }, 0);
-  if (!faltan.length && NS_COT_CANT && cqBuscarNum(fo4.NUM_COTIZACION) && cantEq !== NS_COT_CANT &&
-    !confirm('La cotización ' + fo4.NUM_COTIZACION + ' tiene ' + NS_COT_CANT + ' equipo(s) a calibrar y la solicitud tiene ' + cantEq + '. ¿Registrar de todas formas?')) return;
+  // Obligatorio: la solicitud lleva todos los equipos cotizados
+  if (NS_COT_CANT && cqBuscarNum(fo4.NUM_COTIZACION) && cantEq !== NS_COT_CANT)
+    faltan.unshift('La cotización ' + fo4.NUM_COTIZACION + ' tiene ' + NS_COT_CANT + ' equipo(s) a calibrar y la solicitud tiene ' + cantEq + (cantEq < NS_COT_CANT ? ' (faltan ' + (NS_COT_CANT - cantEq) + ')' : ' (sobran ' + (cantEq - NS_COT_CANT) + ')') + '. Registre todos los equipos cotizados: puede usar «⬇ Exportar a Excel», diligenciarlo y «⬆ Cargar Excel».');
   if (faltan.length) { modal('Complete el GCV-FO-004', '<div class="aviso err">Faltan campos obligatorios del formato de solicitud de calibración:</div><ul style="margin:6px 0 0 18px">' + faltan.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>'); return; }
   verificarClienteNueva(function(){
     // El cliente pudo cambiar por el registrado
@@ -1618,6 +1669,8 @@ function pintarDetalle(sub){
   else if (s.NUM_COTIZACION_DOC && s.CONSECUTIVO_FO004 && ['Recibida','En revisión de requisitos','Cotizada','En seguimiento','Cerrada por venta'].indexOf(s.ESTADO) > -1)
     flags += '<div class="aviso adv">La solicitud de calibración <b>' + esc(s.CONSECUTIVO_FO004) + '</b> (GCV-FO-004) se creó sobre la cotización N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b>: es la aceptación del cliente y la revisión de requisitos ya se hizo al cotizar. <button class="btn mini ok" onclick="aceptarFO004()">Registrar aceptación y crear la OT</button></div>';
   if (s.LLEGADA_VENCIDA) flags += '<div class="aviso err">⏰ La fecha estimada de llegada de los equipos (<b>' + esc(fFecha(s.F_PROGRAMADA)) + '</b>) ya pasó y el Almacén no ha registrado la recepción de la ' + esc(s.NUM_OT || 'OT') + '. <button class="btn mini" onclick="formSegLlegada(\'' + esc(s.ID) + '\', \'' + esc(String(s.F_PROGRAMADA || '').substring(0,10)) + '\')">Registrar seguimiento</button></div>';
+  var cantDet = DET.equipos.reduce(function(a, e){ return a + (Number(e.CANTIDAD) || 1); }, 0);
+  if (s.COT_CANTIDAD && cantDet !== s.COT_CANTIDAD) flags += '<div class="aviso err">⚠ La cotización N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b> tiene <b>' + s.COT_CANTIDAD + '</b> equipo(s) a calibrar y esta solicitud tiene <b>' + cantDet + '</b>. Complete los equipos en la pestaña <b>Equipos</b> (puede exportar el listado a Excel, diligenciarlo y cargarlo) o, si el cliente cambió la cantidad, registre la modificación del alcance (5.6).</div>';
   if (s.AVANCE_ALMACEN) flags += '<div class="aviso info">📦 Almacén · ' + esc(s.NUM_OT) + ': ' + esc(s.AVANCE_ALMACEN.resumen) + '. Los estados En ejecución, Resultados emitidos y Entregada los mueve el Almacén.</div>';
   if (s.URL_COTIZACION) flags += '<div class="aviso info">💲 Cotización cargada' + (s.NUM_COTIZACION_DOC ? ' N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b>' : '') + ': <a href="' + esc(s.URL_COTIZACION) + '" target="_blank">Ver cotización</a></div>';
   if (s.URL_SOLICITUD_CLIENTE) flags += '<div class="aviso info">📄 Documento con que el cliente pidió el servicio: <a href="' + esc(s.URL_SOLICITUD_CLIENTE) + '" target="_blank">Ver solicitud del cliente</a></div>';
@@ -2173,7 +2226,7 @@ function cqListado(){
       '<div class="kpi cumple"><div class="v">' + n(function(x){ return !!x.idSolicitud; }) + '</div><div class="n">Con solicitud creada</div></div>' +
       '<div class="kpi nocumple"><div class="v">' + n(function(x){ return x.estado === 'No aceptada'; }) + '</div><div class="n">No aceptadas</div></div>' +
       '<div class="kpi"><div class="v" style="font-size:17px">' + cqMoneda(valor) + '</div><div class="n">Valor cotizado</div></div></div>' +
-    '<div class="aviso info"><b>Flujo:</b> 1. Cotice al cliente con los servicios del portafolio → 2. Genere el PDF con la hoja membrete y envíelo → 3. Cuando el cliente responda, use <b>➡ Nueva solicitud</b>: se abre el formato GCV-FO-004 con los datos de la cotización.</div>' +
+    '<div class="aviso info"><b>Flujo por pasos:</b> 1. Cotice con los servicios del portafolio → 2. Genere el PDF con la hoja membrete y envíelo → 3. Cuando el cliente responda, márquela <b>✔ Aceptada</b> o <b>✖ No aceptada</b> → 4. Si se aceptó, use <b>➡ Nueva solicitud</b>: se abre el GCV-FO-004 con los datos de la cotización. Anular una cotización es solo del Administrador.</div>' +
     '<div class="barra"><label>Estado<select onchange="CQ.f.estado=this.value;cqPintarLista()"><option value="">Todos</option>' + opciones(CQ.d.estados, CQ.f.estado) + '</select></label>' +
       '<label style="flex:1">Buscar<input value="' + esc(CQ.f.texto) + '" placeholder="N° de cotización, cliente, NIT, referencia o solicitud" oninput="CQ.f.texto=this.value;cqPintarLista()"></label>' +
       '<label><span>&nbsp;</span><button class="btn ok" onclick="cqFormulario(\'\')">+ Nueva cotización</button></label></div>' +
@@ -2188,18 +2241,19 @@ function cqPintarLista(){
   });
   var b = $('cq-body'); if (!b) return;
   b.innerHTML = l.length ? l.map(function(x){
-    var n = esc(x.numero), abierta = !x.idSolicitud && x.estado !== 'Anulada';
+    var n = esc(x.numero), abierta = !x.idSolicitud && x.estado !== 'Anulada', est = x.estado || 'Emitida', adm = !!CAT.esAdmin;
     return '<tr><td><b>' + n + '</b></td><td>' + fFecha(x.fecha) + '</td><td>' + esc(x.cliente) + '<br><small style="color:var(--suave)">NIT ' + esc(x.nit) + '</small></td><td>' + esc(x.referencia || '—') + '</td>' +
       '<td class="num"><b>' + cqMoneda(x.total) + '</b></td><td>' + cqEst(x.estado) + (x.motivo ? '<br><small style="color:var(--suave)">' + esc(x.motivo) + '</small>' : '') + '</td>' +
       '<td>' + (x.idSolicitud ? '<a href="#" onclick="abrirDetalle(\'' + esc(x.idSolicitud) + '\');return false"><b>' + esc(x.idSolicitud) + '</b></a>' : '—') + '</td><td><div class="acciones">' +
-      '<button class="btn mini sec" onclick="cqFormulario(\'' + n + '\')">' + (abierta ? 'Editar' : 'Ver') + '</button>' +
+      '<button class="btn mini sec" onclick="cqFormulario(\'' + n + '\')">' + (abierta && est === 'Emitida' ? 'Editar' : 'Ver') + '</button>' +
       '<button class="btn mini sec" onclick="cqPdf(\'' + n + '\')">📄 PDF</button>' +
       (x.urlPdf ? '<a class="btn mini sec" style="text-decoration:none" target="_blank" href="' + esc(x.urlPdf) + '">Drive</a>' : '') +
-      (abierta ? '<button class="btn mini ok" onclick="cqNuevaSolicitud(\'' + n + '\')">➡ Nueva solicitud</button>' : '') +
-      (abierta && x.estado !== 'Aceptada' ? '<button class="btn mini sec" onclick="cqEstado(\'' + n + '\', \'Aceptada\')">✔ Aceptada</button>' : '') +
-      (abierta && x.estado !== 'No aceptada' ? '<button class="btn mini sec" onclick="cqEstado(\'' + n + '\', \'No aceptada\')">✖ No aceptada</button>' : '') +
-      (abierta ? '<button class="btn mini peligro" onclick="cqEstado(\'' + n + '\', \'Anulada\')">Anular</button>' : '') +
-      (!x.idSolicitud && (x.estado === 'Anulada' || x.estado === 'No aceptada') ? '<button class="btn mini sec" onclick="cqEstado(\'' + n + '\', \'Emitida\')">Reabrir</button>' : '') +
+      // Paso 1: Emitida → ✔ Aceptada / ✖ No aceptada · Paso 2: Aceptada → ➡ Nueva solicitud · Anular: solo el Administrador
+      (abierta && est === 'Emitida' ? '<button class="btn mini ok" onclick="cqEstado(\'' + n + '\', \'Aceptada\')">✔ Aceptada</button>' +
+        '<button class="btn mini sec" onclick="cqEstado(\'' + n + '\', \'No aceptada\')">✖ No aceptada</button>' : '') +
+      (abierta && est === 'Aceptada' ? '<button class="btn mini ok" onclick="cqNuevaSolicitud(\'' + n + '\')">➡ Nueva solicitud</button>' : '') +
+      (abierta && adm && est !== 'No aceptada' ? '<button class="btn mini peligro" onclick="cqEstado(\'' + n + '\', \'Anulada\')">Anular</button>' : '') +
+      (!x.idSolicitud && (est === 'No aceptada' || (est === 'Anulada' && adm)) ? '<button class="btn mini sec" onclick="cqEstado(\'' + n + '\', \'Emitida\')">Reabrir</button>' : '') +
       '</div></td></tr>';
   }).join('') : '<tr><td colspan="8" class="vacio">' + ((CQ.d.cotizaciones || []).length ? 'Ninguna cotización coincide con el filtro.' : 'Aún no hay cotizaciones. Use «+ Nueva cotización».') + '</td></tr>';
 }
@@ -2480,7 +2534,7 @@ function cqPegar(){
 function pintarDatalistCots(){
   var sel = $('ns-cotsel'); if (!sel || !CQ.d) return;
   var actual = sel.value;
-  sel.innerHTML = '<option value="">— Escriba el número si no está en la lista —</option>' + (CQ.d.cotizaciones || []).filter(function(c){ return !c.idSolicitud && c.estado !== 'Anulada' && c.estado !== 'No aceptada'; })
+  sel.innerHTML = '<option value="">— Escriba el número si no está en la lista —</option>' + (CQ.d.cotizaciones || []).filter(function(c){ return !c.idSolicitud && c.estado === 'Aceptada'; })
     .map(function(c){ return '<option value="' + esc(c.numero) + '">' + esc(c.numero + ' · ' + c.cliente + ' · ' + cqMoneda(c.total) + ' · ' + c.estado) + '</option>'; }).join('');
   sel.value = actual;
 }
@@ -2493,7 +2547,7 @@ function nsCotSel(){
 }
 function cqNuevaSolicitud(numero){
   var x = cqBuscar(numero); if (!x) return;
-  if (x.estado === 'Emitida' && !confirm('La cotización ' + numero + ' aún figura como «Emitida».\n¿El cliente la aceptó y desea crear la Nueva solicitud con sus datos?')) return;
+  if (x.estado !== 'Aceptada') { toast('Primero marque la cotización ' + numero + ' como «Aceptada».', 'err'); return; }
   irA('nueva'); limpiarNueva(); nsDesdeCotizacion(x);
 }
 function nsCotElegida(){
