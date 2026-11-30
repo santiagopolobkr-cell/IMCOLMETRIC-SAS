@@ -1479,7 +1479,8 @@ function guardarSolicitud(){
 }
 function crearSolicitud(datos){
   srv('ventasCrearSolicitud', [datos], function(r){
-    toast((r.NUM_OT ? 'Orden de servicio ' + r.ID + ' registrada con la OT ' + r.NUM_OT + '.' : 'Solicitud ' + r.ID + ' registrada.') + (r.SC ? ' Consecutivo ' + r.SC + '.' : '') + (r.COTIZACION ? ' Cotización ' + r.COTIZACION + ' unida.' : ''));
+    toast(r.COTIZACION && r.NUM_OT ? 'Aceptación de la cotización ' + r.COTIZACION + ' registrada: solicitud ' + r.SC + ' → orden de trabajo ' + r.NUM_OT + ' lista para programar.' :
+      (r.NUM_OT ? 'Orden de servicio ' + r.ID + ' registrada con la OT ' + r.NUM_OT + '.' : 'Solicitud ' + r.ID + ' registrada.') + (r.SC ? ' Consecutivo ' + r.SC + '.' : '') + (r.COTIZACION ? ' Cotización ' + r.COTIZACION + ' unida.' : ''));
     if (r.COTIZACION) CQ.d = null;
     srv('ventasCatalogos', [], function(c){ CAT = c; pintarDatalistClientes(); pintarFiltrosComercial(); limpiarNueva(); });
     abrirDetalle(r.ID);
@@ -1537,10 +1538,13 @@ function pintarDetalle(sub){
   if (s.REVISION_CONTRATO_REABIERTA === 'SÍ') flags += '<div class="aviso err">Revisión del contrato reabierta (5.5): registre la re-revisión en la pestaña "Revisión" antes de emitir resultados.</div>';
   if (s.TIPO_CIERRE === 'Desistimiento') flags += '<div class="aviso err">Cerrada por desistimiento. Motivo: ' + esc(s.MOTIVO_CIERRE) + '</div>';
   if (/^NO APLICA/.test(String(s.ACT_FO003 || ''))) flags += '<div class="aviso ok">Orden de servicio por contrato: <b>sin cotización</b>. La revisión y aceptación están cubiertas por el ' + esc(s.TIPO_ACEPTACION) + ' N° <b>' + esc(s.NUM_CONTRATO) + '</b>' + (s.NUM_OT ? ' · OT <b>' + esc(s.NUM_OT) + '</b>' : '') + '.</div>';
-  if (!s.NUM_OT && ['Recibida', 'En revisión de requisitos'].indexOf(s.ESTADO) > -1) flags += '<div class="aviso info">📦 ¿Esta solicitud (SC) pertenece a una orden de trabajo que ya existe? <button class="btn mini" onclick="formUnirOT()">Unir a su OT</button></div>';
+  if (!s.NUM_OT && !s.NUM_COTIZACION_DOC && ['Recibida', 'En revisión de requisitos'].indexOf(s.ESTADO) > -1) flags += '<div class="aviso info">📦 ¿Esta solicitud (SC) pertenece a una orden de trabajo que ya existe? <button class="btn mini" onclick="formUnirOT()">Unir a su OT</button></div>';
   if (!s.NUM_OT && s.OT_PREVISTA) flags += '<div class="aviso info">🔢 Consecutivo de la SC: <b>' + esc(s.CONSECUTIVO_FO004) + '</b> → la orden de trabajo será la <b>' + esc(s.OT_PREVISTA) + '</b> (misma secuencia).</div>';
   else if (!s.NUM_OT && s.SIGUIENTE_SC && ['Cotizada', 'En seguimiento', 'Cerrada por venta'].indexOf(s.ESTADO) > -1)
     flags += '<div class="aviso info">🔢 La SC y la OT llevan el mismo consecutivo. Siguiente libre: <b>' + esc(s.SIGUIENTE_SC) + '</b>. <button class="btn mini" onclick="reservarConsecutivo()">Asignar ' + esc(s.SIGUIENTE_SC) + ' para el GCV-FO-004</button></div>';
+  if (s.NUM_COTIZACION_DOC && s.TIPO_ACEPTACION === 'Cotización aceptada') flags += '<div class="aviso ok">✔ El cliente aceptó la cotización N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b> con la solicitud de calibración <b>' + esc(s.CONSECUTIVO_FO004) + '</b> (GCV-FO-004)' + (s.NUM_OT ? ' · Orden de trabajo <b>' + esc(s.NUM_OT) + '</b>' : '') + '. La revisión de requisitos (5.2) se hizo al cotizar.</div>';
+  else if (s.NUM_COTIZACION_DOC && s.CONSECUTIVO_FO004 && ['Recibida','En revisión de requisitos','Cotizada','En seguimiento','Cerrada por venta'].indexOf(s.ESTADO) > -1)
+    flags += '<div class="aviso adv">La solicitud de calibración <b>' + esc(s.CONSECUTIVO_FO004) + '</b> (GCV-FO-004) se creó sobre la cotización N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b>: es la aceptación del cliente y la revisión de requisitos ya se hizo al cotizar. <button class="btn mini ok" onclick="aceptarFO004()">Registrar aceptación y crear la OT</button></div>';
   if (s.URL_COTIZACION) flags += '<div class="aviso info">💲 Cotización cargada' + (s.NUM_COTIZACION_DOC ? ' N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b>' : '') + ': <a href="' + esc(s.URL_COTIZACION) + '" target="_blank">Ver cotización</a></div>';
   if (s.URL_SOLICITUD_CLIENTE) flags += '<div class="aviso info">📄 Documento con que el cliente pidió el servicio: <a href="' + esc(s.URL_SOLICITUD_CLIENTE) + '" target="_blank">Ver solicitud del cliente</a></div>';
   if (s.NUM_CONTRATO) flags += '<div class="aviso info">' + esc(s.TIPO_ACEPTACION) + ' N° <b>' + esc(s.NUM_CONTRATO) + '</b>: este número reemplaza al de la cotización en la orden de trabajo interna (5.7).</div>';
@@ -1548,7 +1552,9 @@ function pintarDetalle(sub){
   h += '<div class="hitos">' + HITOS.map(function(x){ return '<div class="hito' + (s[x[0]] ? ' hecho' : '') + '"><b>' + esc(x[1]) + '</b>' + fFecha(s[x[0]]) + '</div>'; }).join('') +
        '<div class="hito' + (s.F_COMPROMISO ? ' hecho' : '') + '"><b>Compromiso</b>' + fFecha(s.F_COMPROMISO) + '</div></div>' + rutaHtml(s) + '</div>';
 
-  var tabs = [['general','General'],['timeline','Línea de tiempo'],['equipos','Equipos (' + DET.equipos.length + ')'],['revision','Revisión (' + DET.revisiones.length + ')'],['conformidad','Conformidad'],['terc','Tercerizados (' + DET.tercerizados.length + ')'],['docs','Documentos'],['versiones','Versiones (' + DET.versiones.length + ')'],['post','Postventa']];
+  // Con cotización la revisión (5.2) ya se hizo al cotizar: en su lugar se reparte lo cotizado entre laboratorio y sitio
+  var desdeCot = !!(s.NUM_COTIZACION_DOC && !DET.revisiones.length);
+  var tabs = [['general','General'],['timeline','Línea de tiempo'],['equipos','Equipos (' + DET.equipos.length + ')']].concat(desdeCot ? [] : [['revision','Revisión (' + DET.revisiones.length + ')']]).concat([['lugar','Lab / Sitio']],[['conformidad','Conformidad'],['terc','Tercerizados (' + DET.tercerizados.length + ')'],['docs','Documentos'],['versiones','Versiones (' + DET.versiones.length + ')'],['post','Postventa']]);
   sub = sub || 'general';
   h += '<div class="subtabs">' + tabs.map(function(t){ return '<button data-s="' + t[0] + '" class="' + (t[0] === sub ? 'activo' : '') + '" onclick="subTab(\'' + t[0] + '\')">' + esc(t[1]) + '</button>'; }).join('') + '</div>';
 
@@ -1597,6 +1603,7 @@ function pintarDetalle(sub){
     (DET.revisiones.length ? DET.revisiones.map(function(r){ return '<tr><td>' + esc(r.ID_REVISION) + '</td><td>' + esc(r.VERSION) + '</td><td>' + esc(r.TIPO_REVISION) + '</td><td>' + fFecha(r.FECHA) + '</td><td>' + esc(r.PERSONAL_COMPETENTE) + '</td><td>' + esc(r.PATRONES) + '</td><td>' + esc(r.METODO) + '</td><td>' + esc(r.INSTALACIONES) + '</td><td>' + esc(r.COND_AMBIENTALES) + '</td><td><span class="chip ' + (r.RESULTADO === 'Capacidad confirmada' ? 'verde' : (r.RESULTADO === 'No atendible' ? 'rojo' : 'amarillo')) + '">' + esc(r.RESULTADO) + '</span></td><td>' + esc(r.DESVIACION) + (r.F_CLIENTE_NOTIFICADO ? '<br><small>Notificado ' + fFecha(r.F_CLIENTE_NOTIFICADO) + ' (' + esc(r.MEDIO_NOTIFICACION) + ')</small>' : '') + '</td><td>' + esc(r.NUEVA_COTIZACION) + '</td><td>' + esc(r.RESP_TECNICO) + '</td><td>' + esc(r.RESP_COMERCIAL) + '</td></tr>'; }).join('') : '<tr><td colspan="14" class="vacio">Sin revisiones registradas</td></tr>') +
     '</tbody></table></div></div>';
 
+  h += '<div class="subvista" id="sv-lugar"></div>';
   // Conformidad
   h += '<div class="subvista" id="sv-conformidad"><div class="tarjeta"><h3>Declaración de conformidad (5.7.1)</h3><div id="dt-conf"></div>' +
     '<div class="acciones" style="margin-top:10px"><button class="btn" onclick="guardarConf()">Guardar y validar</button></div></div></div>';
@@ -1632,6 +1639,7 @@ function pintarDetalle(sub){
   $('dt-cont').innerHTML = h;
   eqEditor('dt-equipos', DET.equipos);
   confEditor('dt-conf', DET.conformidad || {});
+  lsIniciar(); $('sv-lugar').innerHTML = lsHtml();
   $('rv-RESULTADO').onchange = function(){ $('rv-desv').style.display = this.value === 'Con desviación' ? 'block' : 'none'; };
   subTab(sub);
 }
@@ -1644,6 +1652,96 @@ function campoE(k, label, tipo, lista, clase){
   return '<label class="campo ' + (clase || '') + '"><span>' + esc(label) + '</span>' + inp + '</label>';
 }
 function chk(k, label){ return '<label class="campo"><span>' + esc(label) + '</span><select id="rv-' + k + '">' + opciones(['SÍ','NO','N/A'], '', '-') + '</select></label>'; }
+/* ===== Lab / Sitio: dónde se calibra cada equipo (por cantidades y con desglose) ===== */
+var LS = { m: {}, abiertos: {} };
+function lsSitio(l){ return l === 'En sitio'; }
+function lsIniciar(){
+  var s = DET.solicitud; LS.m = {};
+  if (LS.id !== s.ID) { LS.abiertos = {}; LS.id = s.ID; }
+  DET.equipos.forEach(function(e){ LS.m[e.ID_EQUIPO] = e.LUGAR || (lsSitio(s.LUGAR_SERVICIO) ? 'En sitio' : CAT.lugares[0]); });
+}
+function lsGrupos(){
+  var g = {}, orden = [];
+  DET.equipos.forEach(function(e){ var k = (e.EQUIPO || 'Equipo') + '|' + (e.MAGNITUD || ''); if (!g[k]) { g[k] = []; orden.push(k); } g[k].push(e); });
+  return orden.map(function(k){ return { k: k, equipo: k.split('|')[0], magnitud: k.split('|')[1], eqs: g[k] }; });
+}
+function lsCant(e){ return Number(e.CANTIDAD) || 1; }
+function lsHtml(){
+  var gs = lsGrupos(), tl = 0, ts = 0;
+  var h = '<div class="tarjeta"><h3>Distribución de equipos: laboratorio / en sitio</h3>' +
+    '<p class="ayuda">La revisión de requisitos y capacidad (5.2) se hace al cotizar. Aquí se indica qué equipos de lo cotizado se calibran en el laboratorio y cuáles en sitio: escriba la cantidad en sitio de cada servicio (se toman los últimos de la lista) y use <b>Desglosar</b> para escoger equipo por equipo.</p>' +
+    '<div class="tabla-cont"><table><thead><tr><th>Equipo</th><th>Magnitud</th><th>Total</th><th>Laboratorio</th><th>En sitio</th><th></th></tr></thead><tbody>';
+  gs.forEach(function(g, gi){
+    var tot = 0, sit = 0;
+    g.eqs.forEach(function(e){ var q = lsCant(e); tot += q; if (lsSitio(LS.m[e.ID_EQUIPO])) sit += q; });
+    tl += tot - sit; ts += sit;
+    h += '<tr><td><b>' + esc(g.equipo) + '</b></td><td>' + esc(g.magnitud) + '</td><td>' + tot + '</td><td id="ls-lab-' + gi + '">' + (tot - sit) + '</td>' +
+      '<td><input type="number" min="0" max="' + tot + '" value="' + sit + '" style="width:80px" onchange="lsCantidad(' + gi + ', this.value)"' + (g.eqs.some(function(e){ return lsCant(e) > 1; }) ? ' disabled title="Hay filas con cantidad mayor a 1: use el desglose"' : '') + '></td>' +
+      '<td><button class="btn mini sec" onclick="lsAbrir(' + gi + ')">' + (LS.abiertos[gi] ? 'Ocultar desglose' : 'Desglosar') + '</button></td></tr>';
+    if (LS.abiertos[gi]) {
+      h += '<tr><td colspan="6" style="background:#f7fafd"><div class="acciones" style="margin-bottom:6px">' +
+        '<input id="ls-f-' + gi + '" placeholder="Filtrar por serie, código, ubicación…" oninput="lsFiltrar(' + gi + ')" style="min-width:240px">' +
+        '<button class="btn mini sec" onclick="lsMarcar(' + gi + ', true)">Marcar visibles</button><button class="btn mini sec" onclick="lsMarcar(' + gi + ', false)">Desmarcar</button>' +
+        '<button class="btn mini" onclick="lsMover(' + gi + ', \'' + esc(CAT.lugares[0]) + '\')">Marcados → Laboratorio</button><button class="btn mini" onclick="lsMover(' + gi + ', \'En sitio\')">Marcados → En sitio</button></div>' +
+        '<div style="max-height:360px;overflow:auto"><table><thead><tr><th></th><th>Ítem</th><th>Serie</th><th>Código inventario</th><th>Ubicación</th><th>Marca / modelo</th><th>Lugar</th></tr></thead><tbody id="ls-t-' + gi + '">' +
+        g.eqs.map(function(e){
+          return '<tr data-id="' + esc(e.ID_EQUIPO) + '" data-txt="' + esc([e.SERIE, e.CODIGO_INVENTARIO, e.UBICACION, e.MARCA, e.MODELO, e.ITEM].join(' ').toLowerCase()) + '"><td><input type="checkbox" class="ls-chk"></td><td>' + esc(e.ITEM) + (lsCant(e) > 1 ? ' <small>(×' + lsCant(e) + ')</small>' : '') + '</td><td>' + esc(e.SERIE) + '</td><td>' + esc(e.CODIGO_INVENTARIO) + '</td><td>' + esc(e.UBICACION) + '</td><td>' + esc([e.MARCA, e.MODELO].filter(Boolean).join(' / ')) + '</td>' +
+            '<td><select onchange="LS.m[\'' + esc(e.ID_EQUIPO) + '\'] = this.value; setTimeout(lsPintar, 0)">' + opciones(CAT.lugares, LS.m[e.ID_EQUIPO]) + '</select></td></tr>';
+        }).join('') + '</tbody></table></div></td></tr>';
+    }
+  });
+  h += '</tbody><tfoot><tr><th colspan="2">Total</th><th>' + (tl + ts) + '</th><th id="ls-tl">' + tl + '</th><th id="ls-ts">' + ts + '</th><th></th></tr></tfoot></table></div>' +
+    '<details style="margin-top:10px"><summary>Pegar lista de series o códigos de inventario (desde Excel)</summary><div class="grid g3" style="margin-top:6px">' +
+    '<label class="campo col2"><span>Una serie o código por línea</span><textarea id="ls-pegar" rows="4"></textarea></label>' +
+    '<label class="campo"><span>Enviar a</span><select id="ls-pegar-l">' + opciones(CAT.lugares, 'En sitio') + '</select></label></div>' +
+    '<button class="btn mini" onclick="lsPegar()">Aplicar lista</button> <span id="ls-pegar-r" class="ayuda"></span></details>' +
+    '<div class="acciones" style="margin-top:10px"><button class="btn" onclick="lsGuardar()">Guardar distribución</button></div></div>';
+  return h;
+}
+function lsPintar(){ var y = window.scrollY; $('sv-lugar').innerHTML = lsHtml(); window.scrollTo(0, y); }
+function lsAbrir(gi){ LS.abiertos[gi] = !LS.abiertos[gi]; lsPintar(); }
+function lsCantidad(gi, n){
+  var eqs = lsGrupos()[gi].eqs; n = Math.max(0, Math.min(eqs.length, parseInt(n, 10) || 0));
+  var sit = eqs.filter(function(e){ return lsSitio(LS.m[e.ID_EQUIPO]); }).length;
+  for (var i = eqs.length - 1; i >= 0 && sit < n; i--) if (!lsSitio(LS.m[eqs[i].ID_EQUIPO])) { LS.m[eqs[i].ID_EQUIPO] = 'En sitio'; sit++; }
+  for (var j = 0; j < eqs.length && sit > n; j++) if (lsSitio(LS.m[eqs[j].ID_EQUIPO])) { LS.m[eqs[j].ID_EQUIPO] = CAT.lugares[0]; sit--; }
+  // Sin redibujar la tabla (no se pierde el clic siguiente): se actualizan los conteos y, si está abierto, el desglose
+  $('ls-lab-' + gi).textContent = eqs.length - sit;
+  var tl = 0, ts = 0; DET.equipos.forEach(function(e){ if (lsSitio(LS.m[e.ID_EQUIPO])) ts += lsCant(e); else tl += lsCant(e); });
+  $('ls-tl').textContent = tl; $('ls-ts').textContent = ts;
+  if ($('ls-t-' + gi)) Array.prototype.forEach.call($('ls-t-' + gi).querySelectorAll('tr'), function(tr){ tr.querySelector('select').value = LS.m[tr.getAttribute('data-id')]; });
+}
+function lsFiltrar(gi){
+  var q = String(val('ls-f-' + gi) || '').toLowerCase();
+  Array.prototype.forEach.call($('ls-t-' + gi).querySelectorAll('tr'), function(tr){ tr.style.display = !q || tr.getAttribute('data-txt').indexOf(q) > -1 ? '' : 'none'; });
+}
+function lsMarcar(gi, on){
+  Array.prototype.forEach.call($('ls-t-' + gi).querySelectorAll('tr'), function(tr){ if (tr.style.display !== 'none' || !on) tr.querySelector('.ls-chk').checked = on; });
+}
+function lsMover(gi, l){
+  var n = 0, f = val('ls-f-' + gi);
+  Array.prototype.forEach.call($('ls-t-' + gi).querySelectorAll('tr'), function(tr){ if (tr.querySelector('.ls-chk').checked) { LS.m[tr.getAttribute('data-id')] = l; n++; } });
+  if (!n) return toast('Marque los equipos a mover.');
+  lsPintar(); if (f) { $('ls-f-' + gi).value = f; lsFiltrar(gi); }
+  toast(n + ' equipo(s) → ' + l + '.');
+}
+function lsPegar(){
+  var l = val('ls-pegar-l'), lineas = String(val('ls-pegar') || '').split(/[\r\n\t;,]+/).map(function(x){ return x.trim().toLowerCase(); }).filter(Boolean);
+  var ok = 0, no = [];
+  lineas.forEach(function(x){
+    var e = DET.equipos.filter(function(e){ return String(e.SERIE || '').trim().toLowerCase() === x || String(e.CODIGO_INVENTARIO || '').trim().toLowerCase() === x; });
+    if (e.length) { e.forEach(function(q){ LS.m[q.ID_EQUIPO] = l; }); ok += e.length; } else no.push(x);
+  });
+  lsPintar();
+  $('ls-pegar-r').textContent = ok + ' equipo(s) enviados a ' + l + '.' + (no.length ? ' No encontrados (' + no.length + '): ' + no.slice(0, 15).join(', ') + (no.length > 15 ? '…' : '') : '');
+}
+function lsGuardar(){
+  var lista = DET.equipos.map(function(e){ return { ID_EQUIPO: e.ID_EQUIPO, LUGAR: LS.m[e.ID_EQUIPO] }; });
+  srv('ventasGuardarLugares', [DET.solicitud.ID, lista], function(r){ toast(r.sinCambios ? 'Sin cambios.' : 'Distribución guardada: ' + r.laboratorio + ' en laboratorio · ' + r.sitio + ' en sitio.'); recargarDetalle('lugar'); });
+}
+function aceptarFO004(){
+  srv('ventasAceptarSolicitudFO004', [DET.solicitud.ID], function(r){ toast('Aceptación registrada. Solicitud ' + r.SC + ' → OT ' + r.NUM_OT + ' creada.'); recargarDetalle('timeline'); });
+}
 function subTab(n){
   Array.prototype.forEach.call(document.querySelectorAll('.subtabs button'), function(b){ b.classList.toggle('activo', b.getAttribute('data-s') === n); });
   Array.prototype.forEach.call(document.querySelectorAll('.subvista'), function(v){ v.classList.toggle('activa', v.id === 'sv-' + n); });
