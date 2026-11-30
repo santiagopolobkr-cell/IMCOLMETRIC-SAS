@@ -1712,11 +1712,11 @@ function ventasGuardarConformidad_(id, c) {
 /** Regla binaria simple: se requiere U ≤ 1/3 EMP. Valida equipo por equipo cuando hay datos numéricos. */
 function ventasValidarConformidad_(id, regla, adv) {
   var r = ventasReglaFO004_(regla), L = VENTAS_FO004_REGLAS;
-  if (r === L[1]) { adv.push('Binaria con zona de seguridad (W = U, riesgo ≤ 2,0 %): la zona de seguridad W, con el valor de la incertidumbre expandida al 95 %, marca los nuevos límites de aceptación; si el dato sobrepasa la zona de seguridad es rechazado.'); return 'No requiere validación U/EMP'; }
-  if (r === L[2]) { adv.push('No binaria con zona de seguridad (W = U, riesgo entre 2,5 % y 50 %): la incertidumbre sí se tiene en cuenta; resultados posibles: Pasa, Pasa condicionado, Falla condicionada, Falla.'); return 'No requiere validación U/EMP'; }
+  if (r === L[1]) { adv.push('Binaria con zona de seguridad (W = U, riesgo ≤ 2,0 %): la zona de seguridad W, con el valor de la incertidumbre expandida al 95 %, marca los nuevos límites de aceptación; si el dato sobrepasa la zona de seguridad es rechazado (ILAC G8:09/2019, 4.2.2: AL = TL − U; riesgo específico < 2,5 %, riesgo global ≈ 2 %).'); return 'No requiere validación U/EMP'; }
+  if (r === L[2]) { adv.push('No binaria con zona de seguridad (W = U, riesgo entre 2,5 % y 50 %): la incertidumbre sí se tiene en cuenta; resultados posibles: Pasa, Pasa condicionado, Falla condicionada, Falla (ILAC G8:09/2019, 4.2.3).'); return 'No requiere validación U/EMP'; }
   if (r !== L[0]) return 'No requiere validación U/EMP';
   // Binaria de aceptación simple: la incertidumbre debe ser menor o igual a un tercio del error máximo permisible
-  adv.push('Binaria de aceptación simple (riesgo hasta 50 %): la incertidumbre debe ser menor o igual a un tercio del error máximo permisible (U ≤ EMP/3).');
+  adv.push('Binaria de aceptación simple (riesgo hasta 50 %; ILAC G8:09/2019, 4.2.1, AL = TL): la incertidumbre debe ser menor o igual a un tercio del error máximo permisible (U ≤ EMP/3, TUR ≥ 3:1).');
   var equipos = ventasFiltrar_('EQUIPOS', 'ID_SOLICITUD', id), incumple = [], sinDatos = 0;
   equipos.forEach(function (e) {
     var u = ventasNum_(e.INCERTIDUMBRE), emp = ventasNum_(e.EMP);
