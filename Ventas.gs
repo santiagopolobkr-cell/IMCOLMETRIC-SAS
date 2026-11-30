@@ -72,12 +72,12 @@ var VENTAS_CFG = {
   TIPOS_CLIENTE: ['Privado', 'Público'],
   LUGARES: ['Instalaciones del laboratorio', 'En sitio'],
   RESULTADOS_REVISION: ['Capacidad confirmada', 'Con desviación', 'No atendible'],
-  // Reglas de decisión del GCV-FO-004 V2 según ILAC G8:09/2019, Tabla 1 (zona de seguridad w y riesgo específico de aceptación falsa)
+  // Reglas de decisión implementadas por el laboratorio (procedimiento «Declaración de conformidad»; base ILAC G8:09/2019).
+  // El cliente las solicita con la norma o especificación en el GCV-FO-004 Solicitud de calibración de equipos.
   REGLAS_DECISION: [
-    'Aceptación simple (w = 0 · PFA < 50 %)',
-    'Regla ILAC G8 (w = U · PFA < 2,5 %)',
-    '3 sigma (w = 1,5 U · PFA < 0,16 %)',
-    '6 sigma (w = 3 U · PFA < 1 ppm)'
+    'Binaria de aceptación simple (riesgo hasta 50 %)',
+    'Binaria con zona de seguridad (riesgo ≤ 2,0 %, W = U)',
+    'No binaria con zona de seguridad (riesgo entre 2,5 % y 50 %, W = U)'
   ],
   // Los servicios del laboratorio siempre se formalizan con orden de servicio y/o contrato (la orden de compra es solo de Compras)
   TIPOS_ACEPTACION: ['Orden de servicio', 'Contrato privado', 'Contrato público'],
@@ -1711,13 +1711,21 @@ function ventasGuardarConformidad_(id, c) {
 
 /** Regla binaria simple: se requiere U ≤ 1/3 EMP. Valida equipo por equipo cuando hay datos numéricos. */
 function ventasValidarConformidad_(id, regla, adv) {
-  // ILAC G8:09/2019: declaración binaria (4.2.1 aceptación simple w = 0; 4.2.2 con zona de seguridad AL = TL − w). Tabla 1: w y riesgo específico (PFA).
   var r = ventasReglaFO004_(regla), L = VENTAS_FO004_REGLAS;
-  if (r === L[0]) { adv.push('Aceptación simple (w = 0): pasa si el valor medido está dentro del límite de tolerancia (AL = TL); la incertidumbre no se tiene en cuenta y el riesgo de aceptación falsa puede llegar al 50 % en el límite.'); return 'Regla acordada: aceptación simple'; }
-  if (r === L[1]) { adv.push('Regla ILAC G8 (w = U): pasa si el valor medido está dentro de AL = TL − U; PFA < 2,5 %.'); return 'Regla acordada: ILAC G8 (w = U)'; }
-  if (r === L[2]) { adv.push('3 sigma (w = 1,5 U): pasa si el valor medido está dentro de AL = TL − 1,5 U; PFA < 0,16 %.'); return 'Regla acordada: 3 sigma'; }
-  if (r === L[3]) { adv.push('6 sigma (w = 3 U): pasa si el valor medido está dentro de AL = TL − 3 U; PFA < 1 ppm.'); return 'Regla acordada: 6 sigma'; }
-  return 'Regla acordada con el cliente';
+  if (r === L[1]) { adv.push('Binaria con zona de seguridad (W = U, riesgo ≤ 2,0 %): la zona de seguridad W, con el valor de la incertidumbre expandida al 95 %, marca los nuevos límites de aceptación; si el dato sobrepasa la zona de seguridad es rechazado.'); return 'No requiere validación U/EMP'; }
+  if (r === L[2]) { adv.push('No binaria con zona de seguridad (W = U, riesgo entre 2,5 % y 50 %): la incertidumbre sí se tiene en cuenta; resultados posibles: Pasa, Pasa condicionado, Falla condicionada, Falla.'); return 'No requiere validación U/EMP'; }
+  if (r !== L[0]) return 'No requiere validación U/EMP';
+  // Binaria de aceptación simple: la incertidumbre debe ser menor o igual a un tercio del error máximo permisible
+  adv.push('Binaria de aceptación simple (riesgo hasta 50 %): la incertidumbre debe ser menor o igual a un tercio del error máximo permisible (U ≤ EMP/3).');
+  var equipos = ventasFiltrar_('EQUIPOS', 'ID_SOLICITUD', id), incumple = [], sinDatos = 0;
+  equipos.forEach(function (e) {
+    var u = ventasNum_(e.INCERTIDUMBRE), emp = ventasNum_(e.EMP);
+    if (!u || !emp) { sinDatos++; return; }
+    if (u > emp / 3) incumple.push('Ítem ' + e.ITEM + ' (' + e.EQUIPO + '): U=' + u + ' > EMP/3=' + Math.round(emp / 3 * 10000) / 10000);
+  });
+  if (incumple.length) { adv.push('NO CUMPLE U ≤ EMP/3 → ' + incumple.join('; ') + '. Proponga la regla con zona de seguridad.'); return 'NO CUMPLE'; }
+  if (sinDatos) { adv.push(sinDatos + ' equipo(s) sin U o EMP numéricos: verificar en la revisión de requisitos (5.2).'); return 'PENDIENTE VERIFICAR'; }
+  return 'CUMPLE';
 }
 
 /* ===================================== CAMBIO DE ESTADO ============================= */
@@ -3436,16 +3444,15 @@ function ventasPortafolioImportar(items) { seguridadRPC_();
  * (una fila por solicitud). Con el N° de cotización la solicitud se une a la cotización del módulo y,
  * si aún no tiene OT, se le asigna el consecutivo de la SC (la OT llevará el mismo número).
  */
-// Las del GCV-FO-004 V2 (Aceptación Simple, ILAC G8, Sigma 3, Sigma 6) con su zona de seguridad según ILAC G8:09/2019, Tabla 1
+// Las reglas de decisión implementadas por el laboratorio (procedimiento de declaración de conformidad)
 var VENTAS_FO004_REGLAS = VENTAS_CFG.REGLAS_DECISION;
-// Texto leído o escrito («ILAC G8», «sigma 3», «aceptación simple», «binaria con zona de seguridad»…) → regla de la lista
+// Texto leído o escrito («aceptación simple», «ILAC G8», «zona de seguridad», «no binaria»…) → regla implementada por el laboratorio
 function ventasReglaFO004_(t) {
-  var n = ventasNorm_(t);
+  var n = ventasNorm_(t), L = VENTAS_FO004_REGLAS;
   if (!n) return '';
-  if (/6\s*sigma|sigma\s*6|3\s*u\b/.test(n)) return VENTAS_FO004_REGLAS[3];
-  if (/3\s*sigma|sigma\s*3|1[,.]5\s*u/.test(n)) return VENTAS_FO004_REGLAS[2];
-  if (/simple|w\s*=\s*0|50\s*%/.test(n)) return VENTAS_FO004_REGLAS[0];
-  if (/ilac|zona de seguridad|w\s*=\s*u|2[,.]5\s*%/.test(n)) return VENTAS_FO004_REGLAS[1];
+  if (/no\s*binari|pasa condicionad|falla condicionad/.test(n)) return L[2];
+  if (/simple|w\s*=\s*0|50\s*%/.test(n)) return L[0];
+  if (/ilac|zona de seguridad|w\s*=\s*u|2[,.][05]\s*%/.test(n)) return L[1];
   return String(t).trim();
 }
 function ventasGuardarFO004_(id, f, conContrato) {

@@ -625,25 +625,28 @@ function confEditor(cont, c, reglas){
     '<div class="grid g3">' +
     '<label class="campo"><span>' + (reglas ? '¿Requiere conformidad para los equipos?' : '¿Solicita declaración de conformidad?') + '</span><select id="' + cont + '-sol">' + opciones(['NO','SÍ'], sol) + '</select></label>' +
     '<label class="campo"><span>' + (reglas ? 'Si desea conformidad, indique bajo qué documento lo requiere' : 'Conformidad según documento') + '</span><input id="' + cont + '-norma" value="' + esc(c.NORMA_ESPECIFICACION) + '" placeholder="Ej.: OIML R 76-1, NTC 2031, acuerdo de servicio"></label>' +
-    '<label class="campo"><span>Regla de decisión (ILAC G8:09/2019)</span><select id="' + cont + '-regla">' + opciones((function(l){ l = (l || []).slice(); if (c.REGLA_DECISION && l.indexOf(c.REGLA_DECISION) === -1) l.push(c.REGLA_DECISION); return l; })(reglas || CAT.reglas), c.REGLA_DECISION, '-') + '</select></label>' +
+    '<label class="campo"><span>Regla de decisión</span><select id="' + cont + '-regla">' + opciones((function(l){ l = (l || []).slice(); if (c.REGLA_DECISION && l.indexOf(c.REGLA_DECISION) === -1) l.push(c.REGLA_DECISION); return l; })(reglas || CAT.reglas), c.REGLA_DECISION, '-') + '</select></label>' +
     '</div><div id="' + cont + '-av"></div>';
   var f = function(){
     var s = val(cont + '-sol'), r = val(cont + '-regla'), h = '';
     $(cont + '-norma').disabled = $(cont + '-regla').disabled = s !== 'SÍ';
     if (s === 'SÍ' && r) h = '<div class="aviso info">' + reglaILAC(r) + '</div>';
-    if (s === 'SÍ') h += '<p class="ayuda">Según ILAC G8:09/2019 la regla de decisión se acuerda con el cliente antes de medir (ISO/IEC 17025, 7.1.3). w = zona de seguridad, U = incertidumbre expandida al 95 %, TL = límite de tolerancia (EMP o especificación), AL = límite de aceptación. PFA: probabilidad de aceptación falsa (Tabla 1, especificación unilateral y distribución normal).</p>';
+    if (s === 'SÍ') h += '<p class="ayuda">La declaración de conformidad se aplica cuando la solicita el cliente: debe definir bajo qué especificación o norma se realizará y la regla de decisión que desea aplicar, e informarlo al laboratorio en el GCV-FO-004 Solicitud de calibración de equipos (ISO/IEC 17025, 7.1.3; ILAC G8:09/2019).</p>';
     if (c.ADVERTENCIAS) h += '<div class="aviso ' + (c.VALIDACION === 'NO CUMPLE' ? 'err' : 'adv') + '">Validación: <b>' + esc(c.VALIDACION) + '</b><br>' + esc(c.ADVERTENCIAS) + '</div>';
     $(cont + '-av').innerHTML = h;
   };
   $(cont + '-sol').onchange = f; $(cont + '-regla').onchange = f; f();
 }
-// Explicación de cada regla según ILAC G8:09/2019 (4.2.1, 4.2.2 y Tabla 1)
+// Explicación de cada regla según el procedimiento de declaración de conformidad del laboratorio
 function reglaILAC(r){
   var t = String(r || '').toLowerCase();
-  if (/6\s*sigma/.test(t)) return '<b>6 sigma · declaración binaria con zona de seguridad w = 3 U:</b> «Pasa» si el valor medido está dentro del límite de aceptación AL = TL − 3 U; «No pasa» si está por fuera. Riesgo de aceptación falsa < 1 ppm.';
-  if (/3\s*sigma/.test(t)) return '<b>3 sigma · declaración binaria con zona de seguridad w = 1,5 U:</b> «Pasa» si el valor medido está dentro de AL = TL − 1,5 U; «No pasa» si está por fuera. Riesgo de aceptación falsa < 0,16 %.';
-  if (/simple/.test(t)) return '<b>Aceptación simple · declaración binaria (w = 0, 4.2.1):</b> «Pasa» si el valor medido está dentro del límite de tolerancia (AL = TL); «No pasa» si está por fuera. La incertidumbre no se tiene en cuenta: si el resultado está justo en el límite, el riesgo de aceptación falsa puede llegar al 50 % («riesgo compartido»).';
-  if (/ilac|zona|w = u/.test(t)) return '<b>Regla ILAC G8 · declaración binaria con zona de seguridad w = U (4.2.2):</b> «Pasa» si el valor medido está dentro de AL = TL − U; «No pasa» si está por fuera. Riesgo de aceptación falsa < 2,5 %.';
+  if (/no\s*binari/.test(t)) return '<b>Declaración no binaria con zona de seguridad (riesgo entre 2,5 % y 50 %, W = U):</b> el valor de incertidumbre sí se tiene en cuenta para la declaración de conformidad; el dato evaluado puede obtener cuatro resultados:' +
+    '<ul style="margin:4px 0 0 18px"><li><b>Pasa:</b> tanto el dato como su incertidumbre expandida se encuentran dentro de los límites de seguridad W = U.</li>' +
+    '<li><b>Pasa condicionado:</b> el dato ha sobrepasado la zona de seguridad sin salir de los límites de aceptación.</li>' +
+    '<li><b>Falla condicionada:</b> el dato ha sobrepasado los límites de aceptación, pero la incertidumbre aún se encuentra en zona de seguridad.</li>' +
+    '<li><b>Falla:</b> tanto el dato como su incertidumbre expandida se encuentran fuera de los límites de aceptación.</li></ul>';
+  if (/simple/.test(t)) return '<b>Declaración binaria de aceptación simple (riesgo hasta 50 %):</b> la incertidumbre no se tiene en cuenta para la declaración de conformidad; si el dato se sitúa sobre el límite de aceptación, ya sea positivo o negativo, aproximadamente el 50 % de la incertidumbre podría estar fuera de especificaciones, por eso se maneja un nivel de riesgo de hasta el 50 % de una falsa aceptación o un falso rechazo. <b>La incertidumbre debe ser menor o igual a un tercio del error máximo permisible (U ≤ EMP/3).</b>';
+  if (/zona|ilac|w = u/.test(t)) return '<b>Declaración binaria con zona de seguridad (riesgo ≤ 2,0 % de riesgo global, W = U):</b> la incertidumbre no se tiene en cuenta para la declaración de conformidad; sin embargo, la zona de seguridad W, que tiene el mismo valor de la incertidumbre expandida al 95 % de nivel de confianza, marca los nuevos límites de aceptación para el dato evaluado: si el dato sobrepasa la zona de seguridad es rechazado.';
   return 'Regla de decisión acordada con el cliente.';
 }
 function confLeer(cont){ return { SOLICITA: val(cont + '-sol'), NORMA: val(cont + '-norma'), REGLA: val(cont + '-regla') }; }
