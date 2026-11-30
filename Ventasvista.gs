@@ -630,8 +630,7 @@ function confEditor(cont, c, reglas){
   var f = function(){
     var s = val(cont + '-sol'), r = val(cont + '-regla'), h = '';
     $(cont + '-norma').disabled = $(cont + '-regla').disabled = s !== 'SÍ';
-    if (s === 'SÍ' && r) h = '<div class="aviso info">' + reglaILAC(r) + '</div>';
-    if (s === 'SÍ') h += '<p class="ayuda">La declaración de conformidad se aplica cuando la solicita el cliente: debe definir bajo qué especificación o norma se realizará y la regla de decisión que desea aplicar, e informarlo al laboratorio en el GCV-FO-004 Solicitud de calibración de equipos. ' +
+    if (s === 'SÍ') h = reglasCondiciones(reglas || CAT.reglas, r) + '<p class="ayuda">La declaración de conformidad se aplica cuando la solicita el cliente: debe definir bajo qué especificación o norma se realizará y la regla de decisión que desea aplicar, e informarlo al laboratorio en el GCV-FO-004 Solicitud de calibración de equipos. ' +
       'ILAC G8:09/2019 (7 y figura 7): la regla se acuerda y documenta antes de iniciar el trabajo (ISO/IEC 17025, 7.1.3) y se informa en el certificado (7.8.6.2). Si la norma o la reglamentación aplicable ya fija la regla (p. ej. OIML R76 para pesaje), se aplica esa. ' +
       'TL = límite de tolerancia (EMP o especificación) · AL = límite de aceptación · w = zona de seguridad · U = incertidumbre expandida al 95 % (k = 2).</p>';
     else h = '<p class="ayuda">Sin declaración de conformidad, el certificado informa el resultado de la medición y su incertidumbre (ILAC G8:09/2019, figura 7).</p>';
@@ -639,6 +638,15 @@ function confEditor(cont, c, reglas){
     $(cont + '-av').innerHTML = h;
   };
   $(cont + '-sol').onchange = f; $(cont + '-regla').onchange = f; f();
+}
+// Condiciones de las reglas de decisión del formato (debajo de la lista); la regla elegida queda resaltada
+function reglasCondiciones(lista, sel){
+  var h = '<div class="aviso info"><b>Condiciones de las reglas de decisión</b> (procedimiento de ventas GCV-PR-001, 5.7.1 · ILAC G8:09/2019, Tabla 1)';
+  (lista || []).forEach(function(n){
+    var on = n === sel;
+    h += '<div style="margin-top:8px;padding:6px 8px;border-radius:6px;' + (on ? 'background:#fff;border:2px solid #1f6fb2' : 'border:1px solid #d6e4f2;opacity:.85') + '">' + (on ? '✔ ' : '') + reglaILAC(n) + '</div>';
+  });
+  return h + '</div>';
 }
 // Explicación de cada regla: procedimiento de ventas 5.7.1 (tipo de declaración) + ILAC G8:09/2019 (zona de seguridad w, Tabla 1)
 function reglaILAC(r){
@@ -653,10 +661,11 @@ function reglaILAC(r){
     '<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #bcd3ea;font-size:11.5px"><b>ILAC G8:09/2019</b> · 4.2.2 y Tabla 1 («6 sigma», w = 3·U): riesgo específico de aceptación falsa &lt; 1 ppm. 5.4: reducir el riesgo del consumidor siempre aumenta el riesgo del fabricante.</div>';
   if (/sigma\s*3|3\s*sigma/.test(t)) return '<b>Sigma 3 · declaración binaria con zona de seguridad w = 1,5 U:</b> la zona de seguridad es 1,5 veces la incertidumbre expandida al 95 %; <b>Pasa</b> si el dato está dentro del límite de aceptación AL = TL − 1,5 U; <b>No pasa</b> si lo sobrepasa.' +
     '<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #bcd3ea;font-size:11.5px"><b>ILAC G8:09/2019</b> · 4.2.2 y Tabla 1 («3 sigma», w = 1,5 U): riesgo específico de aceptación falsa &lt; 0,16 %.</div>';
-  if (/simple/.test(t)) return '<b>Aceptación simple · declaración binaria de aceptación simple (riesgo hasta 50 %):</b> la incertidumbre no se tiene en cuenta para la declaración de conformidad; si el dato se sitúa sobre el límite de aceptación, ya sea positivo o negativo, aproximadamente el 50 % de la incertidumbre podría estar fuera de especificaciones, por eso se maneja un nivel de riesgo de hasta el 50 % de una falsa aceptación o un falso rechazo. <b>La incertidumbre debe ser menor o igual a un tercio del error máximo permisible (U ≤ EMP/3).</b>' +
+  if (/simple/.test(t)) return '<b>Aceptación Simple · declaración binaria de aceptación simple (riesgo hasta 50 %):</b> la incertidumbre no se tiene en cuenta para la declaración de conformidad; si el dato se sitúa sobre el límite de aceptación, ya sea positivo o negativo, aproximadamente el 50 % de la incertidumbre podría estar fuera de especificaciones, por eso se maneja un nivel de riesgo de hasta el 50 % de una falsa aceptación o un falso rechazo. <b>La incertidumbre debe ser menor o igual a un tercio del error máximo permisible (U ≤ EMP/3).</b>' +
     '<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #bcd3ea;font-size:11.5px"><b>ILAC G8:09/2019</b> · 4.2.1 (w = 0, AL = TL): <b>Pasa</b> si el valor medido está dentro del límite de tolerancia; <b>No pasa</b> si está por fuera. 4.1: «riesgo compartido». Tabla 1: PFA &lt; 50 %. U ≤ EMP/3 equivale a TUR ≥ 3:1 (5.1 y figura 7, opción a).</div>';
   if (/ilac|zona|w = u/.test(t)) return '<b>ILAC G8 · declaración binaria con zona de seguridad (riesgo ≤ 2,0 % de riesgo global, W = U):</b> la incertidumbre no se tiene en cuenta para la declaración de conformidad; sin embargo, la zona de seguridad W, que tiene el mismo valor de la incertidumbre expandida al 95 % de nivel de confianza, marca los nuevos límites de aceptación para el dato evaluado: si el dato sobrepasa la zona de seguridad es rechazado.' +
-    '<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #bcd3ea;font-size:11.5px"><b>ILAC G8:09/2019</b> · 4.2.2: <b>Pasa</b> si el valor medido está por debajo de AL = TL − U; <b>No pasa</b> si está por encima. Tabla 1 («Regla ILAC G8», w = 1 U): riesgo específico &lt; 2,5 %. 5.3: riesgo global de aproximadamente 2 %.</div>';
+    '<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #bcd3ea;font-size:11.5px"><b>ILAC G8:09/2019</b> · 4.2.2: <b>Pasa</b> si el valor medido está por debajo de AL = TL − U; <b>No pasa</b> si está por encima. Tabla 1 («Regla ILAC G8», w = 1 U): riesgo específico &lt; 2,5 %. 5.3: riesgo global de aproximadamente 2 %.</div>' +
+    '<div style="margin-top:6px"><b>Declaración no binaria con zona de seguridad (W = U, riesgo entre 2,5 % y 50 %),</b> si así se acuerda: el valor de incertidumbre sí se tiene en cuenta y el dato puede obtener cuatro resultados: <b>Pasa</b> (el dato y su incertidumbre expandida dentro de los límites de seguridad W = U), <b>Pasa condicionado</b> (sobrepasa la zona de seguridad sin salir de los límites de aceptación), <b>Falla condicionada</b> (sobrepasa los límites de aceptación, pero la incertidumbre aún está en zona de seguridad) y <b>Falla</b> (el dato y su incertidumbre fuera de los límites de aceptación). ILAC G8:09/2019, 4.2.3.</div>';
   return 'Regla de decisión acordada con el cliente.';
 }
 function confLeer(cont){ return { SOLICITA: val(cont + '-sol'), NORMA: val(cont + '-norma'), REGLA: val(cont + '-regla') }; }
