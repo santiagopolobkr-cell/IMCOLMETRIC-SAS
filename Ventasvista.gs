@@ -1896,13 +1896,15 @@ function guardarEquiposDet(){
     return;
   }
   modal('Modificación del alcance (5.6)',
-    '<div class="aviso adv">Se guardará la versión V' + esc(s.VERSION) + ', se creará la V' + (Number(s.VERSION) + 1) + ', se marcará GCV-FO-003 y GCV-FO-004 para actualizar y se avisará al laboratorio.</div>' +
+    '<div class="aviso adv">Se guardará la versión V' + esc(s.VERSION) + ', se creará la V' + (Number(s.VERSION) + 1) + ' y se marcará GCV-FO-003 y GCV-FO-004 para actualizar. ' +
+    '<b>El sistema avisa automáticamente</b> por WhatsApp al personal del laboratorio y a la dirección técnica (5.5) y deja registrado a quién avisó.</div>' +
     '<label class="campo req"><span>Motivo de la modificación</span><textarea id="ma-motivo"></textarea></label>' +
-    (s.TRABAJO_INICIADO ? '<label class="campo req" style="margin-top:8px"><span>Personal afectado al que se comunicó el cambio (5.5)</span><input id="ma-personal" placeholder="Nombres separados por coma"></label>' : ''),
+    '<label class="campo" style="margin-top:8px"><span>¿Avisó a alguien más? (opcional)</span><input id="ma-personal" placeholder="Ej.: el técnico que atiende el servicio en sitio"></label>',
     function(){
-      srv('ventasModificarAlcance', [s.ID, eqs, val('ma-motivo'), val('ma-personal')], function(r){ cerrarModal(); toast('Alcance modificado. Nueva versión V' + r.version + '.'); recargarDetalle('equipos'); });
+      srv('ventasModificarAlcance', [s.ID, eqs, val('ma-motivo'), val('ma-personal')], function(r){ cerrarModal(); toast('Alcance modificado. Nueva versión V' + r.version + '. ' + avisoTxt(r)); recargarDetalle('equipos'); });
     }, 'Confirmar modificación');
 }
+function avisoTxt(r){ r = r || {}; return (r.avisados && r.avisados.length ? 'Se avisó por WhatsApp a: ' + r.avisados.join(', ') + '. ' : '') + (r.sinTelefono && r.sinTelefono.length ? 'No se pudo avisar a: ' + r.sinTelefono.join(', ') + ' (sin teléfono o WhatsApp sin configurar): avíseles directamente.' : (!r.avisados || !r.avisados.length ? 'No hay personal de laboratorio registrado en Usuarios de Ventas: avíseles directamente.' : '')); }
 function guardarRevision(){
   var r = {};
   ['PERSONAL_COMPETENTE','PATRONES','METODO','INSTALACIONES','COND_AMBIENTALES','RESULTADO','RESP_TECNICO','RESP_COMERCIAL','DESVIACION','F_CLIENTE_NOTIFICADO','MEDIO_NOTIFICACION','OBSERVACIONES'].forEach(function(k){ r[k] = val('rv-' + k); });
@@ -2032,10 +2034,10 @@ function formNota(){
 function formContrato(){
   var s = DET.solicitud;
   modal('Modificación del contrato (5.5)',
-    '<div class="aviso adv">Se guardará la versión actual, se reabrirá la revisión del contrato y se notificará al laboratorio. Deberá registrar una nueva revisión en la pestaña "Revisión".</div>' +
+    '<div class="aviso adv">Se guardará la versión actual y se reabrirá la revisión del contrato. <b>El sistema avisa automáticamente</b> al personal del laboratorio y a la dirección técnica (5.5) y deja registrado a quién. Deberá registrar una nueva revisión en la pestaña "Revisión".</div>' +
     '<label class="campo req"><span>Descripción de la modificación</span><textarea id="mc-det"></textarea></label>' +
-    '<label class="campo' + (s.TRABAJO_INICIADO ? ' req' : '') + '" style="margin-top:8px"><span>Personal afectado al que se comunicó</span><input id="mc-pers" placeholder="Nombres separados por coma"></label>',
-    function(){ srv('ventasModificarContrato', [s.ID, val('mc-det'), val('mc-pers')], function(){ cerrarModal(); toast('Modificación registrada. Revisión reabierta.', 'adv'); recargarDetalle('revision'); }); });
+    '<label class="campo" style="margin-top:8px"><span>¿Avisó a alguien más? (opcional)</span><input id="mc-pers" placeholder="Nombres separados por coma"></label>',
+    function(){ srv('ventasModificarContrato', [s.ID, val('mc-det'), val('mc-pers')], function(r){ cerrarModal(); toast('Modificación registrada. Revisión reabierta. ' + avisoTxt(r), 'adv'); recargarDetalle('revision'); }); });
 }
 function formTerc(i){
   var t = i === undefined ? {} : DET.tercerizados[i];

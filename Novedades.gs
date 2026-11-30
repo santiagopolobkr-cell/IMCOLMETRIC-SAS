@@ -331,7 +331,11 @@ const NOV_INICIALES = [
     { titulo: "Todos los equipos cotizados", texto: "La Nueva solicitud no se registra si la cantidad de equipos no es la de la cotización (por ejemplo, 46 cotizados exigen 46 equipos). En las solicitudes ya creadas con menos equipos, el detalle muestra cuántos faltan.",
       porque: "Cada equipo cotizado se identifica en la solicitud (marca, modelo, serie, inventario, ubicación).", paraque: "Para que la OT, el almacén y la factura cuadren con lo cotizado." },
     { titulo: "Listado de equipos en Excel", texto: "En la tabla de equipos (Nueva solicitud y pestaña Equipos) use «⬇ Exportar a Excel» para descargar el listado con los equipos cotizados, diligéncielo (marca, modelo, serie, código de inventario, ubicación, puntos) y cárguelo con «⬆ Cargar Excel»: llena las filas por Ítem y agrega las nuevas.",
-      porque: "Con muchos equipos es lento llenarlos uno por uno.", paraque: "Para que el cliente o el comercial llene el listado en Excel y se cargue de una vez." }] }
+      porque: "Con muchos equipos es lento llenarlos uno por uno.", paraque: "Para que el cliente o el comercial llene el listado en Excel y se cargue de una vez." }] },
+  { clave: "2026-11-ventas-aviso-automatico-personal", modulo: "ven", titulo: "Ventas: el sistema avisa al personal afectado por una modificación", tipo: "Mejora",
+    resumen: "Al modificar el alcance o el contrato ya no se escribe a quién se comunicó: el sistema avisa al laboratorio y a la dirección técnica y lo deja registrado.", pasos: [
+    { titulo: "Aviso automático (5.5)", texto: "Al confirmar una modificación del alcance o del contrato, el sistema envía el aviso por WhatsApp al personal del laboratorio y a la dirección técnica registrados en Ventas → Usuarios y anota en la línea de tiempo a quién avisó. Si alguien no tiene teléfono o el WhatsApp no está configurado, lo dice para que se le avise directamente. El campo «¿Avisó a alguien más?» es opcional.",
+      porque: "El procedimiento pide comunicar el cambio al personal afectado, y eso lo puede hacer el sistema.", paraque: "Para no escribir nombres a mano y que quede la evidencia de la comunicación." }] }
 ];
 const NOV_IR_A = { cap: "Capacitación", sol: "Solicitud Documental", gd: "Gestión Documental", doc: "Documentos SGC", gh: "Gestión Humana",
   ind: "Indicadores", aud: "Auditoría", nc: "Acciones Correctivas", op: "Acciones de Mejora", cam: "Gestión del Cambio", mr: "Matriz de Riesgos",

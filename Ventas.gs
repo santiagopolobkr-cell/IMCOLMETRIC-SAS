@@ -1612,7 +1612,6 @@ function ventasModificarAlcance_(id, equipos, motivo, personalAfectado) {
     if (['Cerrada por desistimiento', 'Entregada', 'Facturada', 'Postventa'].indexOf(s.ESTADO) > -1)
       throw new Error('No se puede modificar el alcance en estado "' + s.ESTADO + '".');
     var iniciado = VENTAS_ESTADOS_TRABAJO_INICIADO.indexOf(s.ESTADO) > -1;
-    if (iniciado && !personalAfectado) throw new Error('El trabajo ya inició: indique el personal afectado al que se comunicó el cambio (5.5).');
     var vAnt = ventasNum_(s.VERSION) || 1;
     ventasGuardarVersion_(s, vAnt, vAnt + 1, motivo, 'Modificación de alcance (5.6)');
     ventasGuardarEquipos_(id, equipos);
@@ -1620,13 +1619,12 @@ function ventasModificarAlcance_(id, equipos, motivo, personalAfectado) {
     var cambios = { VERSION: vAnt + 1, ACT_FO003: 'PENDIENTE', ACT_FO004: 'PENDIENTE', F_ACTUALIZACION: ventasAhora_() };
     if (iniciado) cambios.REVISION_CONTRATO_REABIERTA = 'SÍ';
     ventasActualizarFila_('SOLICITUDES', s._fila, cambios);
+    var com = ventasComunicarCambio_('⚠️ Modificación de alcance en ' + id + (s.NUM_OT ? ' / ' + s.NUM_OT : '') + ' (' + s.CLIENTE + '), versión V' + (vAnt + 1) + '. Motivo: ' + motivo +
+      '. Se debe actualizar GCV-FO-003 y GCV-FO-004.' + (iniciado ? ' El trabajo ya estaba iniciado: revisar nuevamente el contrato.' : ''), personalAfectado);
     ventasLog_(id, 'Modificación del alcance (5.6) - V' + vAnt + ' → V' + (vAnt + 1), s.ESTADO, s.ESTADO,
-      motivo + '. Se marca actualización de GCV-FO-003 y GCV-FO-004.' + (iniciado ? ' Se reabre la revisión del contrato (5.5).' : ''),
-      iniciado, personalAfectado || '');
-    ventasNotificarRol_(['LABORATORIO', 'DIRECTOR_TECNICO'],
-      '⚠️ Modificación de alcance en ' + id + ' (' + s.CLIENTE + '), versión V' + (vAnt + 1) + '. Motivo: ' + motivo +
-      '. Se debe actualizar GCV-FO-003 y GCV-FO-004.' + (iniciado ? ' El trabajo ya estaba iniciado: revisar nuevamente el contrato.' : ''));
-    return { versionado: true, version: vAnt + 1, revisionReabierta: iniciado };
+      motivo + '. Se marca actualización de GCV-FO-003 y GCV-FO-004.' + (iniciado ? ' Se reabre la revisión del contrato (5.5).' : '') + ' ' + com.texto + '.',
+      iniciado, com.avisados.concat(String(personalAfectado || '').trim() ? [String(personalAfectado).trim()] : []).join(', '));
+    return { versionado: true, version: vAnt + 1, revisionReabierta: iniciado, avisados: com.avisados, sinTelefono: com.sinTelefono };
   });
 }
 
@@ -1637,13 +1635,13 @@ function ventasModificarContrato(id, detalle, personalAfectado) { seguridadRPC_(
     if (!s) throw new Error('No existe la solicitud ' + id);
     if (!detalle) throw new Error('Describa la modificación del contrato.');
     var iniciado = VENTAS_ESTADOS_TRABAJO_INICIADO.indexOf(s.ESTADO) > -1;
-    if (iniciado && !personalAfectado) throw new Error('El trabajo ya inició: registre el personal afectado al que se comunicó la modificación.');
     var vAnt = ventasNum_(s.VERSION) || 1;
     ventasGuardarVersion_(s, vAnt, vAnt + 1, detalle, 'Modificación de contrato (5.5)');
     ventasActualizarFila_('SOLICITUDES', s._fila, { VERSION: vAnt + 1, REVISION_CONTRATO_REABIERTA: 'SÍ', F_ACTUALIZACION: ventasAhora_() });
-    ventasLog_(id, 'Modificación del contrato (5.5) - revisión reabierta', s.ESTADO, s.ESTADO, detalle, iniciado, personalAfectado || '');
-    ventasNotificarRol_(['LABORATORIO', 'DIRECTOR_TECNICO'], '⚠️ Contrato modificado en ' + id + ' (' + s.CLIENTE + '): ' + detalle + '. Se requiere repetir la revisión del contrato.');
-    return { version: vAnt + 1 };
+    var com = ventasComunicarCambio_('⚠️ Contrato modificado en ' + id + (s.NUM_OT ? ' / ' + s.NUM_OT : '') + ' (' + s.CLIENTE + '): ' + detalle + '. Se requiere repetir la revisión del contrato.', personalAfectado);
+    ventasLog_(id, 'Modificación del contrato (5.5) - revisión reabierta', s.ESTADO, s.ESTADO, detalle + '. ' + com.texto + '.', iniciado,
+      com.avisados.concat(String(personalAfectado || '').trim() ? [String(personalAfectado).trim()] : []).join(', '));
+    return { version: vAnt + 1, avisados: com.avisados, sinTelefono: com.sinTelefono };
   });
 }
 
@@ -2240,12 +2238,26 @@ function ventasNotificarComercial_(s, msg) {
 }
 
 /** Notifica a todos los usuarios activos de los roles indicados (o solo al nombre indicado). */
+// Avisa por WhatsApp a los usuarios de Ventas con esos roles (o a uno por nombre). Devuelve a quiénes se avisó.
 function ventasNotificarRol_(roles, msg, soloNombre) {
+  var r = { avisados: [], sinTelefono: [], noEnviado: [] };
   ventasLeer_('USUARIOS').forEach(function (u) {
-    if (String(u.ACTIVO).toUpperCase() === 'NO' || !u.TELEFONO) return;
-    if (soloNombre) { if (u.NOMBRE === soloNombre) ventasWhatsApp_(u.TELEFONO, msg, u.APIKEY_WHATSAPP); return; }
-    if (roles.indexOf(String(u.ROL).toUpperCase()) > -1) ventasWhatsApp_(u.TELEFONO, msg, u.APIKEY_WHATSAPP);
+    if (String(u.ACTIVO).toUpperCase() === 'NO') return;
+    var aplica = soloNombre ? u.NOMBRE === soloNombre : roles.indexOf(String(u.ROL).toUpperCase()) > -1;
+    if (!aplica) return;
+    if (!u.TELEFONO) { r.sinTelefono.push(u.NOMBRE); return; }
+    var quien = u.NOMBRE + (u.ROL ? ' (' + String(u.ROL).toLowerCase().replace('_', ' ') + ')' : '');
+    if (ventasWhatsApp_(u.TELEFONO, msg, u.APIKEY_WHATSAPP) === false) r.noEnviado.push(quien); else r.avisados.push(quien);
   });
+  return r;
+}
+// 5.5: el sistema comunica el cambio al personal afectado (laboratorio y dirección técnica) y deja registrado a quién
+function ventasComunicarCambio_(msg, otros) {
+  var n = ventasNotificarRol_(['LABORATORIO', 'DIRECTOR_TECNICO'], msg);
+  var txt = (n.avisados.length ? 'Avisado automáticamente: ' + n.avisados.join(', ') : 'No se envió el aviso automático') +
+    (n.noEnviado.length ? '. No se pudo enviar el WhatsApp (revise la configuración) a: ' + n.noEnviado.join(', ') : '') +
+    (n.sinTelefono.length ? '. Sin teléfono registrado: ' + n.sinTelefono.join(', ') : '') + (String(otros || '').trim() ? '. También se comunicó a: ' + String(otros).trim() : '');
+  return { texto: txt, avisados: n.avisados, sinTelefono: n.sinTelefono.concat(n.noEnviado) };
 }
 
 /**
