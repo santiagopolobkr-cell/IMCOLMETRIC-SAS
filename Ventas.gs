@@ -74,10 +74,13 @@ var VENTAS_CFG = {
   RESULTADOS_REVISION: ['Capacidad confirmada', 'Con desviación', 'No atendible'],
   // Reglas de decisión implementadas por el laboratorio (procedimiento «Declaración de conformidad»; base ILAC G8:09/2019).
   // El cliente las solicita con la norma o especificación en el GCV-FO-004 Solicitud de calibración de equipos.
+  // Tipo de declaración (procedimiento de ventas 5.7.1) + zona de seguridad w de cada regla (GCV-FO-004: Aceptación Simple, ILAC G8, Sigma 3, Sigma 6; ILAC G8:09/2019, Tabla 1)
   REGLAS_DECISION: [
-    'Binaria de aceptación simple (riesgo hasta 50 %)',
-    'Binaria con zona de seguridad (riesgo ≤ 2,0 %, W = U)',
-    'No binaria con zona de seguridad (riesgo entre 2,5 % y 50 %, W = U)'
+    'Aceptación simple (w = 0 · binaria · riesgo hasta 50 %)',
+    'ILAC G8 (w = U · binaria con zona de seguridad · riesgo ≤ 2,0 %)',
+    'Sigma 3 (w = 1,5 U · binaria con zona de seguridad · PFA < 0,16 %)',
+    'Sigma 6 (w = 3 U · binaria con zona de seguridad · PFA < 1 ppm)',
+    'ILAC G8 no binaria (w = U · pasa / pasa condicionado / falla condicionada / falla · riesgo entre 2,5 % y 50 %)'
   ],
   // Los servicios del laboratorio siempre se formalizan con orden de servicio y/o contrato (la orden de compra es solo de Compras)
   TIPOS_ACEPTACION: ['Orden de servicio', 'Contrato privado', 'Contrato público'],
@@ -1712,8 +1715,10 @@ function ventasGuardarConformidad_(id, c) {
 /** Regla binaria simple: se requiere U ≤ 1/3 EMP. Valida equipo por equipo cuando hay datos numéricos. */
 function ventasValidarConformidad_(id, regla, adv) {
   var r = ventasReglaFO004_(regla), L = VENTAS_FO004_REGLAS;
-  if (r === L[1]) { adv.push('Binaria con zona de seguridad (W = U, riesgo ≤ 2,0 %): la zona de seguridad W, con el valor de la incertidumbre expandida al 95 %, marca los nuevos límites de aceptación; si el dato sobrepasa la zona de seguridad es rechazado (ILAC G8:09/2019, 4.2.2: AL = TL − U; riesgo específico < 2,5 %, riesgo global ≈ 2 %).'); return 'No requiere validación U/EMP'; }
-  if (r === L[2]) { adv.push('No binaria con zona de seguridad (W = U, riesgo entre 2,5 % y 50 %): la incertidumbre sí se tiene en cuenta; resultados posibles: Pasa, Pasa condicionado, Falla condicionada, Falla (ILAC G8:09/2019, 4.2.3).'); return 'No requiere validación U/EMP'; }
+  if (r === L[1]) { adv.push('ILAC G8 (w = U): declaración binaria con zona de seguridad; pasa si el dato está dentro de AL = TL − U, si sobrepasa la zona de seguridad es rechazado. Riesgo global ≤ 2,0 % (específico < 2,5 %; ILAC G8:09/2019, 4.2.2 y Tabla 1).'); return 'No requiere validación U/EMP'; }
+  if (r === L[2]) { adv.push('Sigma 3 (w = 1,5 U): declaración binaria con zona de seguridad; pasa si el dato está dentro de AL = TL − 1,5 U. PFA < 0,16 % (ILAC G8:09/2019, Tabla 1).'); return 'No requiere validación U/EMP'; }
+  if (r === L[3]) { adv.push('Sigma 6 (w = 3 U): declaración binaria con zona de seguridad; pasa si el dato está dentro de AL = TL − 3 U. PFA < 1 ppm (ILAC G8:09/2019, Tabla 1).'); return 'No requiere validación U/EMP'; }
+  if (r === L[4]) { adv.push('ILAC G8 no binaria (w = U): la incertidumbre sí se tiene en cuenta; resultados posibles: Pasa, Pasa condicionado, Falla condicionada, Falla. Riesgo entre 2,5 % y 50 % (ILAC G8:09/2019, 4.2.3).'); return 'No requiere validación U/EMP'; }
   if (r !== L[0]) return 'No requiere validación U/EMP';
   // Binaria de aceptación simple: la incertidumbre debe ser menor o igual a un tercio del error máximo permisible
   adv.push('Binaria de aceptación simple (riesgo hasta 50 %; ILAC G8:09/2019, 4.2.1, AL = TL): la incertidumbre debe ser menor o igual a un tercio del error máximo permisible (U ≤ EMP/3, TUR ≥ 3:1).');
@@ -3446,12 +3451,14 @@ function ventasPortafolioImportar(items) { seguridadRPC_();
  */
 // Las reglas de decisión implementadas por el laboratorio (procedimiento de declaración de conformidad)
 var VENTAS_FO004_REGLAS = VENTAS_CFG.REGLAS_DECISION;
-// Texto leído o escrito («aceptación simple», «ILAC G8», «zona de seguridad», «no binaria»…) → regla implementada por el laboratorio
+// Texto leído o escrito («Aceptación Simple», «ILAC G8», «Sigma 3», «Sigma 6», «no binaria», «zona de seguridad»…) → regla de la lista
 function ventasReglaFO004_(t) {
   var n = ventasNorm_(t), L = VENTAS_FO004_REGLAS;
   if (!n) return '';
-  if (/no\s*binari|pasa condicionad|falla condicionad/.test(n)) return L[2];
-  if (/simple|w\s*=\s*0|50\s*%/.test(n)) return L[0];
+  if (/no\s*binari|pasa condicionad|falla condicionad/.test(n)) return L[4];
+  if (/6\s*sigma|sigma\s*6|w\s*=\s*3\s*u/.test(n)) return L[3];
+  if (/3\s*sigma|sigma\s*3|1[,.]5\s*u/.test(n)) return L[2];
+  if (/simple|w\s*=\s*0/.test(n)) return L[0];
   if (/ilac|zona de seguridad|w\s*=\s*u|2[,.][05]\s*%/.test(n)) return L[1];
   return String(t).trim();
 }
