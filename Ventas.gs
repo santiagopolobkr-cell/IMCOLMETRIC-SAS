@@ -72,10 +72,12 @@ var VENTAS_CFG = {
   TIPOS_CLIENTE: ['Privado', 'Público'],
   LUGARES: ['Instalaciones del laboratorio', 'En sitio'],
   RESULTADOS_REVISION: ['Capacidad confirmada', 'Con desviación', 'No atendible'],
+  // Reglas de decisión del GCV-FO-004 V2 según ILAC G8:09/2019, Tabla 1 (zona de seguridad w y riesgo específico de aceptación falsa)
   REGLAS_DECISION: [
-    'Binaria de aceptación simple (riesgo hasta 50%)',
-    'Binaria con zona de seguridad (riesgo ≤ 2,5%, W = U)',
-    'No binaria con zona de seguridad'
+    'Aceptación simple (w = 0 · PFA < 50 %)',
+    'Regla ILAC G8 (w = U · PFA < 2,5 %)',
+    '3 sigma (w = 1,5 U · PFA < 0,16 %)',
+    '6 sigma (w = 3 U · PFA < 1 ppm)'
   ],
   // Los servicios del laboratorio siempre se formalizan con orden de servicio y/o contrato (la orden de compra es solo de Compras)
   TIPOS_ACEPTACION: ['Orden de servicio', 'Contrato privado', 'Contrato público'],
@@ -1709,11 +1711,13 @@ function ventasGuardarConformidad_(id, c) {
 
 /** Regla binaria simple: se requiere U ≤ 1/3 EMP. Valida equipo por equipo cuando hay datos numéricos. */
 function ventasValidarConformidad_(id, regla, adv) {
-  // GCV-FO-003 «De calibración equipos»: por defecto ILAC G8:09 2019, |Error| ≤ EMP.
-  // 2.1 Aceptación simple: la incertidumbre no se tiene en cuenta (riesgo hasta 50 %). 2.2 Zona de seguridad: W = U (riesgo ≤ 2,5 %).
-  if (/simple/i.test(regla)) { adv.push('Binaria de aceptación simple: la incertidumbre no se tiene en cuenta para la declaración de conformidad (riesgo hasta 50 %).'); return 'N/A (aceptación simple)'; }
-  if (/zona/i.test(regla)) { adv.push('Binaria con zona de seguridad: W = U (incertidumbre expandida al 95 %) marca los nuevos límites de aceptación (riesgo ≤ 2,5 %).'); return 'N/A (zona de seguridad)'; }
-  return 'No requiere validación U/EMP';
+  // ILAC G8:09/2019: declaración binaria (4.2.1 aceptación simple w = 0; 4.2.2 con zona de seguridad AL = TL − w). Tabla 1: w y riesgo específico (PFA).
+  var r = ventasReglaFO004_(regla), L = VENTAS_FO004_REGLAS;
+  if (r === L[0]) { adv.push('Aceptación simple (w = 0): pasa si el valor medido está dentro del límite de tolerancia (AL = TL); la incertidumbre no se tiene en cuenta y el riesgo de aceptación falsa puede llegar al 50 % en el límite.'); return 'Regla acordada: aceptación simple'; }
+  if (r === L[1]) { adv.push('Regla ILAC G8 (w = U): pasa si el valor medido está dentro de AL = TL − U; PFA < 2,5 %.'); return 'Regla acordada: ILAC G8 (w = U)'; }
+  if (r === L[2]) { adv.push('3 sigma (w = 1,5 U): pasa si el valor medido está dentro de AL = TL − 1,5 U; PFA < 0,16 %.'); return 'Regla acordada: 3 sigma'; }
+  if (r === L[3]) { adv.push('6 sigma (w = 3 U): pasa si el valor medido está dentro de AL = TL − 3 U; PFA < 1 ppm.'); return 'Regla acordada: 6 sigma'; }
+  return 'Regla acordada con el cliente';
 }
 
 /* ===================================== CAMBIO DE ESTADO ============================= */
@@ -2730,7 +2734,7 @@ function ventasEnriquecerSolicitud_(d) {
   var conf = d.CONFORMIDAD || {};
   var r = { archivo: t(d.archivo), modelo: d._modelo || '', TIPO_DOCUMENTO: tipo, cliente: cli, FECHA: fecha ? ventasFmt_(fecha) : '',
     NUM_SC: numSC, NUM_OT: numOT, NUM_COTIZACION: numCot, TERCERIZADO_A_IMC: sn(d.TERCERIZADO_A_IMC || d.TERCERIZADO),
-    CONFORMIDAD: { SOLICITA: sn(conf.SOLICITA), NORMA: t(conf.NORMA), REGLA: t(conf.REGLA) },
+    CONFORMIDAD: { SOLICITA: sn(conf.SOLICITA), NORMA: t(conf.NORMA), REGLA: ventasReglaFO004_(t(conf.REGLA)) },
     REFERENCIA: t(d.REFERENCIA), LUGAR: lugar, NUM_CONTRATO: t(d.NUM_CONTRATO), ORDEN_SERVICIO: t(d.ORDEN_SERVICIO),
     OBSERVACIONES: t(d.OBSERVACIONES).slice(0, 500), equipos: equipos,
     mismoNit: sim.mismoNit, parecidos: sim.parecidos, contratos: contratos, alcance: ventasSugerirAlcance_(equipos, lugar) };
@@ -3432,10 +3436,18 @@ function ventasPortafolioImportar(items) { seguridadRPC_();
  * (una fila por solicitud). Con el N° de cotización la solicitud se une a la cotización del módulo y,
  * si aún no tiene OT, se le asigna el consecutivo de la SC (la OT llevará el mismo número).
  */
-// Las mismas de la cotización GCV-FO-003 V3 («De calibración equipos» 2.1 y 2.2)
-var VENTAS_FO004_REGLAS = ['Binaria de aceptación simple (riesgo hasta 50%)', 'Binaria con zona de seguridad (riesgo ≤ 2,5%, W = U)'];
-// Regla del formato → regla con que Ventas valida la conformidad (5.7.1)
-var VENTAS_FO004_REGLA_VENTAS = { 'Aceptación Simple': 'Binaria de aceptación simple (riesgo hasta 50%)', 'ILAC G8': 'Binaria con zona de seguridad (riesgo ≤ 2,5%, W = U)' };
+// Las del GCV-FO-004 V2 (Aceptación Simple, ILAC G8, Sigma 3, Sigma 6) con su zona de seguridad según ILAC G8:09/2019, Tabla 1
+var VENTAS_FO004_REGLAS = VENTAS_CFG.REGLAS_DECISION;
+// Texto leído o escrito («ILAC G8», «sigma 3», «aceptación simple», «binaria con zona de seguridad»…) → regla de la lista
+function ventasReglaFO004_(t) {
+  var n = ventasNorm_(t);
+  if (!n) return '';
+  if (/6\s*sigma|sigma\s*6|3\s*u\b/.test(n)) return VENTAS_FO004_REGLAS[3];
+  if (/3\s*sigma|sigma\s*3|1[,.]5\s*u/.test(n)) return VENTAS_FO004_REGLAS[2];
+  if (/simple|w\s*=\s*0|50\s*%/.test(n)) return VENTAS_FO004_REGLAS[0];
+  if (/ilac|zona de seguridad|w\s*=\s*u|2[,.]5\s*%/.test(n)) return VENTAS_FO004_REGLAS[1];
+  return String(t).trim();
+}
 function ventasGuardarFO004_(id, f, conContrato) {
   var s = ventasBuscar_('SOLICITUDES', 'ID', id);
   if (!s) return {};

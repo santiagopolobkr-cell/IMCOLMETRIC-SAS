@@ -625,18 +625,26 @@ function confEditor(cont, c, reglas){
     '<div class="grid g3">' +
     '<label class="campo"><span>' + (reglas ? '¿Requiere conformidad para los equipos?' : '¿Solicita declaración de conformidad?') + '</span><select id="' + cont + '-sol">' + opciones(['NO','SÍ'], sol) + '</select></label>' +
     '<label class="campo"><span>' + (reglas ? 'Si desea conformidad, indique bajo qué documento lo requiere' : 'Conformidad según documento') + '</span><input id="' + cont + '-norma" value="' + esc(c.NORMA_ESPECIFICACION) + '" placeholder="Ej.: OIML R 76-1, NTC 2031, acuerdo de servicio"></label>' +
-    '<label class="campo"><span>Regla de decisión</span><select id="' + cont + '-regla">' + opciones(reglas || CAT.reglas, c.REGLA_DECISION, '-') + '</select></label>' +
+    '<label class="campo"><span>Regla de decisión (ILAC G8:09/2019)</span><select id="' + cont + '-regla">' + opciones((function(l){ l = (l || []).slice(); if (c.REGLA_DECISION && l.indexOf(c.REGLA_DECISION) === -1) l.push(c.REGLA_DECISION); return l; })(reglas || CAT.reglas), c.REGLA_DECISION, '-') + '</select></label>' +
     '</div><div id="' + cont + '-av"></div>';
   var f = function(){
     var s = val(cont + '-sol'), r = val(cont + '-regla'), h = '';
     $(cont + '-norma').disabled = $(cont + '-regla').disabled = s !== 'SÍ';
-    if (s === 'SÍ' && r.toLowerCase().indexOf('simple') > -1) h = '<div class="aviso info"><b>2.1 Declaración binaria de aceptación simple (riesgo hasta 50 %):</b> la incertidumbre no se tiene en cuenta para la declaración de conformidad; si el dato queda sobre el límite de aceptación, aproximadamente el 50 % de la incertidumbre podría estar fuera de especificaciones.</div>';
-    else if (s === 'SÍ' && r.indexOf('zona') > -1) h = '<div class="aviso info"><b>2.2 Declaración binaria con zona de seguridad (riesgo ≤ 2,5 %, W = U):</b> la zona de seguridad W, con el valor de la incertidumbre expandida al 95 %, marca los nuevos límites de aceptación.</div>';
-    if (s === 'SÍ') h += '<p class="ayuda">Por defecto se toman las especificaciones del fabricante, la norma o los requisitos del cliente y la conformidad se determina según ILAC G8:09 2019, con |Error| ≤ EMP (GCV-FO-003, «De calibración equipos»).</p>';
+    if (s === 'SÍ' && r) h = '<div class="aviso info">' + reglaILAC(r) + '</div>';
+    if (s === 'SÍ') h += '<p class="ayuda">Según ILAC G8:09/2019 la regla de decisión se acuerda con el cliente antes de medir (ISO/IEC 17025, 7.1.3). w = zona de seguridad, U = incertidumbre expandida al 95 %, TL = límite de tolerancia (EMP o especificación), AL = límite de aceptación. PFA: probabilidad de aceptación falsa (Tabla 1, especificación unilateral y distribución normal).</p>';
     if (c.ADVERTENCIAS) h += '<div class="aviso ' + (c.VALIDACION === 'NO CUMPLE' ? 'err' : 'adv') + '">Validación: <b>' + esc(c.VALIDACION) + '</b><br>' + esc(c.ADVERTENCIAS) + '</div>';
     $(cont + '-av').innerHTML = h;
   };
   $(cont + '-sol').onchange = f; $(cont + '-regla').onchange = f; f();
+}
+// Explicación de cada regla según ILAC G8:09/2019 (4.2.1, 4.2.2 y Tabla 1)
+function reglaILAC(r){
+  var t = String(r || '').toLowerCase();
+  if (/6\s*sigma/.test(t)) return '<b>6 sigma · declaración binaria con zona de seguridad w = 3 U:</b> «Pasa» si el valor medido está dentro del límite de aceptación AL = TL − 3 U; «No pasa» si está por fuera. Riesgo de aceptación falsa < 1 ppm.';
+  if (/3\s*sigma/.test(t)) return '<b>3 sigma · declaración binaria con zona de seguridad w = 1,5 U:</b> «Pasa» si el valor medido está dentro de AL = TL − 1,5 U; «No pasa» si está por fuera. Riesgo de aceptación falsa < 0,16 %.';
+  if (/simple/.test(t)) return '<b>Aceptación simple · declaración binaria (w = 0, 4.2.1):</b> «Pasa» si el valor medido está dentro del límite de tolerancia (AL = TL); «No pasa» si está por fuera. La incertidumbre no se tiene en cuenta: si el resultado está justo en el límite, el riesgo de aceptación falsa puede llegar al 50 % («riesgo compartido»).';
+  if (/ilac|zona|w = u/.test(t)) return '<b>Regla ILAC G8 · declaración binaria con zona de seguridad w = U (4.2.2):</b> «Pasa» si el valor medido está dentro de AL = TL − U; «No pasa» si está por fuera. Riesgo de aceptación falsa < 2,5 %.';
+  return 'Regla de decisión acordada con el cliente.';
 }
 function confLeer(cont){ return { SOLICITA: val(cont + '-sol'), NORMA: val(cont + '-norma'), REGLA: val(cont + '-regla') }; }
 
@@ -1426,7 +1434,7 @@ function guardarSolicitud(){
       CORREO_FACTURACION: val('ns-correofac'), CORREO_CERTIFICADO: val('ns-correocert') },
     equipos: eqLeer('ns-equipos'),
     // La regla del formato (Aceptación Simple, ILAC G8, Sigma 3, Sigma 6) se valida con la regla equivalente de Ventas
-    conformidad: { SOLICITA: conf.SOLICITA, NORMA: conf.NORMA, REGLA: ({ 'Aceptación Simple': 'Binaria de aceptación simple (riesgo hasta 50%)', 'ILAC G8': 'Binaria con zona de seguridad (riesgo ≤ 2,5%, W = U)' })[conf.REGLA] || conf.REGLA },
+    conformidad: { SOLICITA: conf.SOLICITA, NORMA: conf.NORMA, REGLA: conf.REGLA },
     TERCERIZADO_A_IMC: fo4.TERCERIZADO_A_IMC,
     fo004: fo4
   };
@@ -2144,7 +2152,9 @@ function cqPdfDoc(P, x){
   ].concat(cond).concat([
     { text: 'OBSERVACIONES:', bold: true, fontSize: 8, color: C.azul, margin: [0, 8, 0, 2] },
     { text: x.observaciones || ' ', fontSize: 8 },
-    { stack: [{ text: 'Cordialmente,', fontSize: 9, margin: [0, 14, 0, 26] }, { text: d.firma.nombre, bold: true, fontSize: 9 }, { text: d.firma.cargo, fontSize: 9 }, { text: d.firma.contacto, fontSize: 8.5 }], unbreakable: true }
+    { stack: [{ text: 'Cordialmente,', fontSize: 9, margin: [0, 14, 0, 62] },
+      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 190, y2: 0, lineWidth: 0.7, lineColor: '#334155' }], margin: [0, 0, 0, 4] },
+      { text: d.firma.nombre, bold: true, fontSize: 9 }, { text: d.firma.cargo, fontSize: 9 }, { text: d.firma.contacto, fontSize: 8.5 }], unbreakable: true }
   ]);
   var doc = P.pdfDocumento(contenido, 'Cotización ' + x.numero + ' - ' + x.cliente);
   // Documento para el cliente: sin el código del formato, solo el número de página
