@@ -9131,13 +9131,32 @@ window.__bloquesOK.push('Almacén (conector)');
 /* ================= MÓDULO DE VENTAS =================
    Vive en sus propios archivos: Ventas.gs (servidor) y Ventasvista.gs (pantalla).
    La pantalla se muestra dentro de un marco para que sus estilos y funciones no se mezclen con el portal. */
+// Cargos sin acceso al módulo de Ventas (la regla también la aplica Ventas.gs en el servidor)
+function ventasSinAccesoCargo(){
+  var se = obtenerSesion(), c = String(se.cargo || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (String(se.usuario || '').toLowerCase() === 'admin' || /^administrador/.test(c)) return false;
+  return /^director\b.*laboratorio/.test(c);
+}
+function avisoSinAccesoModulo(msg){
+  var v = document.getElementById('avisoSinAcceso'); if (v) v.remove();
+  var d = document.createElement('div'); d.id = 'avisoSinAcceso';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(15,31,51,.5);z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px';
+  d.onclick = function(e){ if (e.target === d) d.remove(); };
+  d.innerHTML = '<div role="dialog" style="background:#fff;border-radius:18px;padding:26px 30px;max-width:420px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.25);font-family:Segoe UI,Arial,sans-serif">' +
+    '<div style="font-size:42px">🔒</div><h3 style="margin:8px 0 6px;color:#12324f;font-size:18px">' + esc(msg || 'No tienes Acceso a este módulo') + '</h3>' +
+    '<p style="color:#5b6b7c;font-size:13px;margin:0 0 16px">Si lo necesitas, solicítalo al Administrador del sistema.</p>' +
+    '<button onclick="document.getElementById(\'avisoSinAcceso\').remove()" style="background:#1f6fb2;color:#fff;border:0;border-radius:10px;padding:9px 22px;font-weight:600;cursor:pointer">Entendido</button></div>';
+  document.body.appendChild(d);
+}
 function abrirVentas(){
+  if (ventasSinAccesoCargo()) { avisoSinAccesoModulo(); return; }
   setActive('btnVentas');
   document.getElementById('title').innerText = 'Ventas';
   var cont = document.getElementById('content');
   cont.innerHTML = '<div style="padding:60px;text-align:center;color:#64748b">Cargando el módulo de Ventas…</div>';
   google.script.run
     .withFailureHandler(function(e){
+      if (/No tienes Acceso a este m/.test(String(e && e.message ? e.message : e))) { cont.innerHTML = ''; avisoSinAccesoModulo(); return; }
       cont.innerHTML = '<div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:14px;padding:16px;font-size:13px;line-height:1.5">' +
         '<b>No se pudo abrir Ventas.</b><br>' + esc(e && e.message ? e.message : String(e)) + '<br>Verifica que el proyecto tenga los archivos <b>Ventas.gs</b> y <b>Ventasvista.gs</b>.</div>';
     })
@@ -9156,7 +9175,7 @@ function abrirVentas(){
       marco.addEventListener('load', function(){ if(typeof navEngancharMarco === 'function') navEngancharMarco(marco, 'VEN', ['irA', 'abrirDetalle', 'subTab']); });
       marco.srcdoc = html;
     })
-    .ventasVista();
+    .ventasVista(String(obtenerSesion().usuario || ''));
 }
 window.__bloquesOK.push('Ventas (conector)');
 </script>

@@ -309,7 +309,15 @@ const NOV_INICIALES = [
     { titulo: "Soportes de la aceptación", texto: "En el detalle se ven los soportes de la aceptación con su versión y fecha, y se pueden agregar más con «Agregar soporte». No se eliminan ni se reemplazan: cada uno queda en Drive y en la línea de tiempo.",
       porque: "El GCV-FO-004 lo enviamos al cliente y es la evidencia de lo acordado.", paraque: "Para conservar la trazabilidad de la aceptación." },
     { titulo: "Programada y Almacén", texto: "Al programar solo se pide la fecha programada: la fecha inicial estimada (cuándo entrega el cliente los equipos o cuándo es la visita en sitio). La llegada real la registra el Almacén con la primera recepción de la OT y desde el día siguiente cuentan los días hábiles; en Ventas se ve, pero no se edita. En ejecución, Resultados emitidos y Entregada los mueve el Almacén (salida al área técnica, retorno y despacho), y solo cuando están todos los equipos de la OT: un retorno o despacho parcial no cierra la OT. El detalle muestra el avance (recibidos, con retorno, despachados). Ventas factura cuando el Almacén confirma el despacho.",
-      porque: "El laboratorio no está en el módulo: el almacén es quien ve entrar y salir los equipos.", paraque: "Para que los estados reflejen lo que realmente pasó con los equipos." }] }
+      porque: "El laboratorio no está en el módulo: el almacén es quien ve entrar y salir los equipos.", paraque: "Para que los estados reflejen lo que realmente pasó con los equipos." }] },
+  { clave: "2026-11-ventas-hitos-llegada-acceso", modulo: "ven", titulo: "Ventas: hitos simplificados, seguimiento de equipos que no llegan y acceso al módulo", tipo: "Mejora",
+    resumen: "La línea de hitos queda Cotización → Solicitud de calibración aceptada → Programada (estimada) → Llegada → Ejecución → Resultados → Entregada → Facturada → Compromiso.", pasos: [
+    { titulo: "Hitos de la solicitud", texto: "Recibida, Revisada y Cotizada se unen en «Cotización»; Aceptada y Sol. calibración en «Solicitud de calibración aceptada». La Programada es la fecha estimada de llegada de los equipos y va antes de la Llegada real, que registra el Almacén.",
+      porque: "Eran pasos que pasan al mismo tiempo.", paraque: "Para leer el avance de un vistazo." },
+    { titulo: "Equipos que no llegan", texto: "Si pasa la fecha programada (estimada) y el Almacén no ha recibido los equipos, al entrar a Ventas aparece una ventana con esas solicitudes, y al abrir una se pide registrar el seguimiento con el cliente y la nueva fecha estimada. El hito «Programada» se marca en rojo.",
+      porque: "Los equipos que no llegan retrasan la programación del laboratorio.", paraque: "Para hacer seguimiento a tiempo con el cliente." },
+    { titulo: "Acceso al módulo", texto: "El Director de laboratorio no tiene acceso al módulo de Ventas: al intentar entrar aparece «No tienes Acceso a este módulo».",
+      porque: "Ventas maneja información comercial.", paraque: "Para que cada cargo vea solo lo que le corresponde." }] }
 ];
 const NOV_IR_A = { cap: "Capacitación", sol: "Solicitud Documental", gd: "Gestión Documental", doc: "Documentos SGC", gh: "Gestión Humana",
   ind: "Indicadores", aud: "Auditoría", nc: "Acciones Correctivas", op: "Acciones de Mejora", cam: "Gestión del Cambio", mr: "Matriz de Riesgos",

@@ -157,6 +157,7 @@ function ventasVistaHtml_() {
   .cq-cond{max-height:300px;overflow:auto;border:1px solid var(--borde);border-radius:6px;padding:8px 12px;background:#fbfcfe;font-size:12px;line-height:1.45}
   .cq-cond b{display:block;margin:8px 0 3px;color:var(--azul)}
   a{color:var(--azul2)}
+  .hito.vencido:before{background:var(--rojo)!important}.hito.vencido b{color:var(--rojo)}
 </style>
 </head>
 <body>
@@ -461,6 +462,7 @@ function srv(fn, args, ok, fail){
   cargando(true);
   var r = google.script.run.withSuccessHandler(function(res){
     cargando(false);
+    if (res && typeof res === 'object' && res.ok === false && res.sinAcceso){ sinAcceso(res.error); return; }
     if (res && typeof res === 'object' && res.ok === false){ toast(res.error, 'err'); if (fail) fail(res.error); return; }
     if (ok) ok(res && typeof res === 'object' && 'ok' in res ? res.data : res);
   }).withFailureHandler(function(e){ cargando(false); toast(e && e.message ? e.message : String(e), 'err'); if (fail) fail(e); });
@@ -469,6 +471,11 @@ function srv(fn, args, ok, fail){
   else r[fn].apply(r, args || []);
 }
 
+function sinAcceso(msg){
+  document.body.innerHTML = '<div style="position:fixed;inset:0;background:rgba(15,31,51,.55);display:flex;align-items:center;justify-content:center;font-family:Segoe UI,Arial,sans-serif">' +
+    '<div style="background:#fff;border-radius:16px;padding:28px 30px;max-width:420px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.25)"><div style="font-size:40px">🔒</div>' +
+    '<h3 style="margin:8px 0 6px;color:#12324f">' + esc(msg || 'No tienes Acceso a este módulo') + '</h3><p style="color:#5b6b7c;font-size:13px">Si lo necesitas, solicítalo al Administrador del sistema.</p></div></div>';
+}
 function modal(titulo, html, onOk, txtOk){
   $('m-titulo').textContent = titulo; $('m-cuerpo').innerHTML = html;
   var b = $('m-ok'); b.textContent = txtOk || 'Guardar'; b.style.display = onOk ? '' : 'none';
@@ -502,6 +509,7 @@ function iniciar(){
     limpiarNueva();
     cargarTablero();
     cqIniciar(false, function(){});   // cotizaciones para el «Número de cotización» de la Nueva solicitud
+    avisoLlegadas();
   });
 }
 function pintarFiltrosComercial(){
@@ -1545,12 +1553,37 @@ function exportarCSV(){
 }
 
 /* ================================= DETALLE ================================= */
-var HITOS = [['FECHA_RECEPCION','Recibida'],['F_REVISION','Revisada'],['F_COTIZADA','Cotizada'],['F_ACEPTADA','Aceptada'],['F_SOLICITUD_CAL','Sol. calibración'],['F_LLEGADA_EQUIPOS','Llegada equipos'],['F_PROGRAMADA','Programada'],['F_EJECUCION','Ejecución'],['F_RESULTADOS','Resultados'],['F_ENTREGADA','Entregada'],['F_FACTURADA','Facturada']];
+// Hitos de la solicitud: [campos (el primero con fecha), nombre]. Cotización reúne recibida, revisada y cotizada; la aceptación es la solicitud de calibración
+var HITOS = [[['F_COTIZADA','F_REVISION','FECHA_RECEPCION'],'Cotización'],[['F_SOLICITUD_CAL','F_ACEPTADA'],'Solicitud de calibración aceptada'],
+  [['F_PROGRAMADA'],'Programada (estimada)'],[['F_LLEGADA_EQUIPOS'],'Llegada equipos'],[['F_EJECUCION'],'Ejecución'],[['F_RESULTADOS'],'Resultados'],
+  [['F_ENTREGADA'],'Entregada'],[['F_FACTURADA'],'Facturada']];
+function hitoFecha(s, campos){ for (var i = 0; i < campos.length; i++) if (s[campos[i]]) return s[campos[i]]; return ''; }
 
 function abrirDetalle(id){
   if (!id) return;
   irA('detalle'); setv('dt-id', id);
-  srv('ventasDetalle', [id], function(d){ DET = d; pintarDetalle(); });
+  srv('ventasDetalle', [id], function(d){ DET = d; pintarDetalle(); if (d.solicitud.LLEGADA_VENCIDA) formSegLlegada(d.solicitud.ID, String(d.solicitud.F_PROGRAMADA || '').substring(0,10)); });
+}
+// Programada = fecha estimada de llegada de los equipos. Si pasa sin recepción en el Almacén, se pide un seguimiento con el cliente
+function formSegLlegada(id, fechaEst){
+  modal('Seguimiento: los equipos no han llegado · ' + id,
+    '<div class="aviso err">La fecha estimada de llegada de los equipos era el <b>' + esc(fFecha(fechaEst)) + '</b> y el Almacén no ha registrado su recepción. Comuníquese con el cliente y registre el seguimiento.</div>' +
+    '<div class="grid g2" style="margin-top:8px"><label class="campo req col2"><span>Seguimiento realizado (con quién habló, qué respondió)</span><textarea id="sl-nota"></textarea></label>' +
+    '<label class="campo req"><span>Nueva fecha estimada de llegada</span><input type="date" id="sl-fecha" min="' + hoyISO() + '"></label></div>',
+    function(){ srv('ventasSeguimientoLlegada', [id, val('sl-nota'), val('sl-fecha')], function(r){ cerrarModal(); toast('Seguimiento registrado. Nueva fecha estimada: ' + fFecha(r.F_PROGRAMADA) + '.');
+      if (DET && DET.solicitud && DET.solicitud.ID === id) recargarDetalle('timeline'); else avisoLlegadas(); }); }, 'Registrar seguimiento');
+}
+// Al entrar al módulo: solicitudes con la fecha estimada vencida y sin llegada de los equipos
+function avisoLlegadas(){
+  srv('ventasLlegadasVencidas', [], function(l){
+    if (!l || !l.length) return;
+    modal('⏰ Equipos que no han llegado en la fecha estimada (' + l.length + ')',
+      '<div class="aviso adv">La fecha programada es la fecha estimada de llegada de los equipos al laboratorio. Estas solicitudes la pasaron sin recepción en el Almacén: registre el seguimiento con el cliente.</div>' +
+      '<div class="tabla-cont" style="margin-top:8px"><table><thead><tr><th>Solicitud</th><th>OT</th><th>Cliente</th><th>Fecha estimada</th><th>Días</th><th>Comercial</th><th></th></tr></thead><tbody>' +
+      l.map(function(x){ return '<tr><td><b>' + esc(x.ID) + '</b></td><td>' + esc(x.NUM_OT) + '</td><td>' + esc(x.CLIENTE) + '</td><td>' + esc(fFecha(x.F_PROGRAMADA)) + '</td><td style="color:var(--rojo);font-weight:700">' + x.DIAS + '</td><td>' + esc(x.COMERCIAL) + '</td>' +
+        '<td><button class="btn mini" onclick="formSegLlegada(\'' + esc(x.ID) + '\', \'' + esc(x.F_PROGRAMADA) + '\')">Registrar seguimiento</button> <button class="btn mini sec" onclick="cerrarModal(); abrirDetalle(\'' + esc(x.ID) + '\')">Abrir</button></td></tr>'; }).join('') +
+      '</tbody></table></div>');
+  });
 }
 function recargarDetalle(sub){ srv('ventasDetalle', [DET.solicitud.ID], function(d){ DET = d; pintarDetalle(sub); }); }
 
@@ -1584,12 +1617,14 @@ function pintarDetalle(sub){
   if (s.NUM_COTIZACION_DOC && s.TIPO_ACEPTACION === 'Cotización aceptada' && s.ESTANDAR_LAB !== 'SI') flags += '<div class="aviso ok">✔ El cliente aceptó la cotización N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b> con la solicitud de calibración <b>' + esc(s.CONSECUTIVO_FO004) + '</b> (GCV-FO-004)' + (s.NUM_OT ? ' · Orden de trabajo <b>' + esc(s.NUM_OT) + '</b>' : '') + '. La revisión de requisitos (5.2) se hizo al cotizar.</div>';
   else if (s.NUM_COTIZACION_DOC && s.CONSECUTIVO_FO004 && ['Recibida','En revisión de requisitos','Cotizada','En seguimiento','Cerrada por venta'].indexOf(s.ESTADO) > -1)
     flags += '<div class="aviso adv">La solicitud de calibración <b>' + esc(s.CONSECUTIVO_FO004) + '</b> (GCV-FO-004) se creó sobre la cotización N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b>: es la aceptación del cliente y la revisión de requisitos ya se hizo al cotizar. <button class="btn mini ok" onclick="aceptarFO004()">Registrar aceptación y crear la OT</button></div>';
+  if (s.LLEGADA_VENCIDA) flags += '<div class="aviso err">⏰ La fecha estimada de llegada de los equipos (<b>' + esc(fFecha(s.F_PROGRAMADA)) + '</b>) ya pasó y el Almacén no ha registrado la recepción de la ' + esc(s.NUM_OT || 'OT') + '. <button class="btn mini" onclick="formSegLlegada(\'' + esc(s.ID) + '\', \'' + esc(String(s.F_PROGRAMADA || '').substring(0,10)) + '\')">Registrar seguimiento</button></div>';
   if (s.AVANCE_ALMACEN) flags += '<div class="aviso info">📦 Almacén · ' + esc(s.NUM_OT) + ': ' + esc(s.AVANCE_ALMACEN.resumen) + '. Los estados En ejecución, Resultados emitidos y Entregada los mueve el Almacén.</div>';
   if (s.URL_COTIZACION) flags += '<div class="aviso info">💲 Cotización cargada' + (s.NUM_COTIZACION_DOC ? ' N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b>' : '') + ': <a href="' + esc(s.URL_COTIZACION) + '" target="_blank">Ver cotización</a></div>';
   if (s.URL_SOLICITUD_CLIENTE) flags += '<div class="aviso info">📄 Documento con que el cliente pidió el servicio: <a href="' + esc(s.URL_SOLICITUD_CLIENTE) + '" target="_blank">Ver solicitud del cliente</a></div>';
   if (s.NUM_CONTRATO) flags += '<div class="aviso info">' + esc(s.TIPO_ACEPTACION) + ' N° <b>' + esc(s.NUM_CONTRATO) + '</b>: este número reemplaza al de la cotización en la orden de trabajo interna (5.7).</div>';
   h += flags;
-  h += '<div class="hitos">' + HITOS.map(function(x){ return '<div class="hito' + (s[x[0]] ? ' hecho' : '') + '"><b>' + esc(x[1]) + '</b>' + fFecha(s[x[0]]) + '</div>'; }).join('') +
+  h += '<div class="hitos">' + HITOS.map(function(x){ var f = hitoFecha(s, x[0]), venc = x[0][0] === 'F_PROGRAMADA' && s.LLEGADA_VENCIDA;
+      return '<div class="hito' + (f ? ' hecho' : '') + (venc ? ' vencido' : '') + '"' + (venc ? ' title="Los equipos no han llegado en la fecha estimada"' : '') + '><b>' + esc(x[1]) + '</b>' + fFecha(f) + (venc ? '<br><small style="color:var(--rojo);font-weight:700">⚠ sin llegada</small>' : '') + '</div>'; }).join('') +
        '<div class="hito' + (s.F_COMPROMISO ? ' hecho' : '') + '"><b>Compromiso</b>' + fFecha(s.F_COMPROMISO) + '</div></div>' + rutaHtml(s) + '</div>';
 
   // Con cotización la revisión (5.2) ya se hizo al cotizar: en su lugar se reparte lo cotizado entre laboratorio y sitio

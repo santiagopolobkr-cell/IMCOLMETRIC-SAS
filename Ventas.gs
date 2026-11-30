@@ -1455,6 +1455,7 @@ function ventasDetalle(id) { seguridadRPC_();
       } catch (e) { Logger.log('Ventas: sincronización con el almacén: ' + e); }
     }
     s.AVANCE_ALMACEN = s.NUM_OT ? ventasAvanceAlmacen_(s) : null;
+    var a0 = ventasAhora_(); s.LLEGADA_VENCIDA = ventasLlegadaVencida_(s, new Date(a0.getFullYear(), a0.getMonth(), a0.getDate()));
     var sem = ventasSemaforo_(s);
     s.SEMAFORO = sem.color; s.DIAS_TRANSCURRIDOS = sem.transcurridos; s.DIAS_PLAZO = sem.plazo; s.DIAS_RESTANTES = sem.restantes;
     s.SIGUIENTES = VENTAS_TRANSICIONES[s.ESTADO] || [];
@@ -3645,11 +3646,62 @@ function ventasGuardarLugares(id, lista) { seguridadRPC_();
   });
 }
 
+/* ================== PROGRAMADA (FECHA ESTIMADA) SIN LLEGADA DE LOS EQUIPOS ================== */
+// La fecha programada es la fecha estimada de llegada de los equipos (o de la visita en sitio). Si pasa y el Almacén no ha
+// registrado la recepción, el comercial debe hacer seguimiento con el cliente y fijar una nueva fecha estimada.
+function ventasLlegadaVencida_(s, hoy) {
+  if (['Solicitud de calibración recibida', 'Programada'].indexOf(s.ESTADO) === -1) return false;
+  var fp = ventasFecha_(s.F_PROGRAMADA);
+  if (!fp || s.F_LLEGADA_EQUIPOS || ventasRutaDe_(s) === 'tercero-sitio') return false;
+  return new Date(fp.getFullYear(), fp.getMonth(), fp.getDate()) < hoy;
+}
+function ventasLlegadasVencidas() { seguridadRPC_();
+  return ventasRespuesta_(function () {
+    var a = ventasAhora_(), hoy = new Date(a.getFullYear(), a.getMonth(), a.getDate());
+    return ventasLeer_('SOLICITUDES').filter(function (s) { return ventasLlegadaVencida_(s, hoy); }).map(function (s) {
+      var fp = ventasFecha_(s.F_PROGRAMADA);
+      return { ID: s.ID, CLIENTE: s.CLIENTE, NUM_OT: s.NUM_OT || '', COMERCIAL: s.COMERCIAL, F_PROGRAMADA: ventasFmt_(fp, 'yyyy-MM-dd'),
+        DIAS: Math.round((hoy - new Date(fp.getFullYear(), fp.getMonth(), fp.getDate())) / 86400000),
+        F_ULTIMO_SEGUIMIENTO: s.F_ULTIMO_SEGUIMIENTO ? ventasFmt_(ventasFecha_(s.F_ULTIMO_SEGUIMIENTO), 'yyyy-MM-dd') : '' };
+    }).sort(function (x, y) { return y.DIAS - x.DIAS; });
+  });
+}
+/** Seguimiento al cliente porque los equipos no llegaron en la fecha estimada: nota + nueva fecha estimada. */
+function ventasSeguimientoLlegada(id, nota, nuevaFecha) { seguridadRPC_();
+  return ventasRespuesta_(function () {
+    return ventasConLock_(function () {
+      var s = ventasBuscar_('SOLICITUDES', 'ID', id);
+      if (!s) throw new Error('No existe la solicitud ' + id);
+      if (!String(nota || '').trim()) throw new Error('Describa el seguimiento realizado con el cliente.');
+      var nf = ventasFecha_(nuevaFecha), a = ventasAhora_(), hoy = new Date(a.getFullYear(), a.getMonth(), a.getDate());
+      if (!nf) throw new Error('Indique la nueva fecha estimada de llegada de los equipos.');
+      if (new Date(nf.getFullYear(), nf.getMonth(), nf.getDate()) < hoy) throw new Error('La nueva fecha estimada debe ser hoy o posterior.');
+      var antes = s.F_PROGRAMADA ? ventasFmt_(ventasFecha_(s.F_PROGRAMADA), 'dd/MM/yyyy') : '—';
+      ventasActualizarFila_('SOLICITUDES', s._fila, { F_PROGRAMADA: nf, F_ULTIMO_SEGUIMIENTO: a, F_ACTUALIZACION: a });
+      ventasLog_(id, 'Seguimiento: los equipos no llegaron en la fecha estimada', s.ESTADO, s.ESTADO,
+        'Fecha estimada ' + antes + ' → ' + ventasFmt_(nf, 'dd/MM/yyyy') + '. ' + String(nota).trim());
+      ventasRecalcularCompromiso_(id);
+      return { F_PROGRAMADA: ventasFmt_(nf, 'yyyy-MM-dd') };
+    });
+  });
+}
+
 /* ============================ ENTRADA DESDE EL PORTAL =============================== */
 
 /** Pantalla del módulo para el portal (index.html la muestra dentro de un marco). */
-function ventasVista() { seguridadRPC_();
+function ventasVista(usuario) { seguridadRPC_();
+  if (usuario) {
+    var u = ventasUsuariosPortal_().filter(function (x) { return ventasNorm_(x.usuario) === ventasNorm_(usuario); })[0];
+    if (u && ventasSinAcceso_(u)) throw new Error(VENTAS_SIN_ACCESO_MSG);
+  }
   return ventasVistaHtml_();
+}
+// Cargos que no pueden ver el módulo de Ventas (el Administrador del sistema siempre entra)
+var VENTAS_SIN_ACCESO_MSG = 'No tienes Acceso a este módulo';
+var VENTAS_CARGOS_SIN_ACCESO = /^director\b.*laboratorio/;
+function ventasSinAcceso_(u) {
+  if (!u || ventasNorm_(u.usuario) === 'admin' || /^administrador/.test(ventasNorm_(u.cargo))) return false;
+  return VENTAS_CARGOS_SIN_ACCESO.test(ventasNorm_(u.cargo));
 }
 
 /**
@@ -3660,6 +3712,7 @@ function ventasLlamar(usuario, fn, args) { seguridadRPC_();
   try {
     var u = ventasUsuariosPortal_().filter(function (x) { return ventasNorm_(x.usuario) === ventasNorm_(usuario); })[0];
     if (!u) return { ok: false, error: 'Tu usuario no está activo en el portal. Vuelve a ingresar al sistema.' };
+    if (ventasSinAcceso_(u)) return { ok: false, error: VENTAS_SIN_ACCESO_MSG, sinAcceso: true };
     var funciones = {
       ventasCatalogos: ventasCatalogos, ventasTablero: ventasTablero, ventasListarSolicitudes: ventasListarSolicitudes,
       ventasDetalle: ventasDetalle, ventasCrearSolicitud: ventasCrearSolicitud, ventasActualizarSolicitud: ventasActualizarSolicitud,
@@ -3675,7 +3728,7 @@ function ventasLlamar(usuario, fn, args) { seguridadRPC_();
       ventasImportarClientes: ventasImportarClientes, ventasLeerOTArchivo: ventasLeerOTArchivo, ventasLeerSolicitudArchivo: ventasLeerSolicitudArchivo,
       ventasVincularSC: ventasVincularSC, ventasUnirSolicitudAOT: ventasUnirSolicitudAOT, ventasConsultarPaquete: ventasConsultarPaquete,
       ventasDefinirRuta: ventasDefinirRuta, ventasRegistrarSC: ventasRegistrarSC, ventasPrepararSolicitud: ventasPrepararSolicitud,
-      ventasOTsCliente: ventasOTsCliente, ventasReservarConsecutivo: ventasReservarConsecutivo, ventasAceptarSolicitudFO004: ventasAceptarSolicitudFO004, ventasAgregarSoporteAceptacion: ventasAgregarSoporteAceptacion, ventasGuardarLugares: ventasGuardarLugares, ventasLeerCotizacionArchivo: ventasLeerCotizacionArchivo, ventasPrepararCotizacion: ventasPrepararCotizacion,
+      ventasOTsCliente: ventasOTsCliente, ventasReservarConsecutivo: ventasReservarConsecutivo, ventasAceptarSolicitudFO004: ventasAceptarSolicitudFO004, ventasLlegadasVencidas: ventasLlegadasVencidas, ventasSeguimientoLlegada: ventasSeguimientoLlegada, ventasAgregarSoporteAceptacion: ventasAgregarSoporteAceptacion, ventasGuardarLugares: ventasGuardarLugares, ventasLeerCotizacionArchivo: ventasLeerCotizacionArchivo, ventasPrepararCotizacion: ventasPrepararCotizacion,
       ventasConsultarCotizacion: ventasConsultarCotizacion, ventasAsociarCotizacion: ventasAsociarCotizacion,
       ventasCotDatos: ventasCotDatos, ventasCotGuardar: ventasCotGuardar, ventasCotGuardarPdf: ventasCotGuardarPdf, ventasCotCambiarEstado: ventasCotCambiarEstado,
       ventasPortafolioGuardar: ventasPortafolioGuardar, ventasPortafolioEliminar: ventasPortafolioEliminar, ventasPortafolioImportar: ventasPortafolioImportar,
@@ -3690,7 +3743,7 @@ function ventasLlamar(usuario, fn, args) { seguridadRPC_();
       ventasEncuestaSemestral: 'crear', ventasGenerarFO001: 'editar', ventasGenerarFO002: 'editar', ventasGenerarFO003: 'editar', ventasGenerarFO004: 'editar', ventasImportarOT: 'crear',
       ventasGuardarContrato: 'editar', ventasImportarClientes: 'crear', ventasLeerOTArchivo: 'crear', ventasLeerSolicitudArchivo: 'crear',
       ventasVincularSC: 'editar', ventasUnirSolicitudAOT: 'eliminar', ventasDefinirRuta: 'editar', ventasRegistrarSC: 'editar', ventasPrepararSolicitud: 'crear',
-      ventasLeerCotizacionArchivo: 'editar', ventasPrepararCotizacion: 'editar', ventasAsociarCotizacion: 'editar', ventasReservarConsecutivo: 'editar', ventasAceptarSolicitudFO004: 'editar', ventasAgregarSoporteAceptacion: 'editar', ventasGuardarLugares: 'editar',
+      ventasLeerCotizacionArchivo: 'editar', ventasPrepararCotizacion: 'editar', ventasAsociarCotizacion: 'editar', ventasReservarConsecutivo: 'editar', ventasAceptarSolicitudFO004: 'editar', ventasSeguimientoLlegada: 'editar', ventasAgregarSoporteAceptacion: 'editar', ventasGuardarLugares: 'editar',
       ventasCotGuardar: 'crear', ventasCotGuardarPdf: 'editar', ventasCotCambiarEstado: 'editar',
       ventasPortafolioGuardar: 'editar', ventasPortafolioEliminar: 'editar', ventasPortafolioImportar: 'editar', ventasPortafolioCargarFO005: 'editar', ventasFinalizarPostventa: 'editar' }[fn];
     if (accionPerm && typeof exigirPermiso === 'function') exigirPermiso(usuario, 'ven', accionPerm);
