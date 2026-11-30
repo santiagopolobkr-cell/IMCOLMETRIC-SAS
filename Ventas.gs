@@ -1487,6 +1487,8 @@ function ventasActualizarSolicitud(id, cambios) { seguridadRPC_();
     if (!s) throw new Error('No existe la solicitud ' + id);
     var permitidos = ['CANAL', 'CONTACTO', 'TELEFONO_CONTACTO', 'CORREO_CONTACTO', 'TIPO_CLIENTE', 'COMERCIAL',
       'REFERENCIA', 'LUGAR_SERVICIO', 'OBSERVACIONES', 'F_PROXIMO_SEGUIMIENTO', 'F_LLEGADA_EQUIPOS', 'NUM_CONTRATO', 'TIPO_ACEPTACION'];
+    // La llegada real de los equipos la registra el Almacén (recepción de la OT): Ventas no la cambia
+    if (ventasLlegadaPorAlmacen_(s)) permitidos = permitidos.filter(function (k) { return k !== 'F_LLEGADA_EQUIPOS'; });
     var c = {}, txt = [];
     permitidos.forEach(function (k) {
       var antes = s[k] instanceof Date ? ventasFmt_(s[k]) : String(s[k]);
@@ -1783,6 +1785,11 @@ function ventasValidarConformidad_(id, regla, adv) {
  *   fechaLlegada, fechaProgramada, numFactura, fecha }
  */
 var VENTAS_ESTADOS_ALMACEN = ['En ejecución', 'Resultados emitidos', 'Entregada'];
+// Con el Almacén en el proyecto (y salvo el tercerizado en sitio, que no pasa por él) la llegada real y la ejecución vienen del Almacén
+function ventasLlegadaPorAlmacen_(s) {
+  if (typeof almLeer !== 'function' || typeof ALM_ID_HOJA === 'undefined') return false;
+  return ventasRutaDe_(s) !== 'tercero-sitio';
+}
 function ventasCambiarEstado(id, nuevo, extra) { seguridadRPC_();
   return ventasRespuesta_(function () {
     return ventasConLock_(function () {
@@ -1853,11 +1860,12 @@ function ventasCambiarEstado_(id, nuevo, extra) {
           // 5.7: con la SC y la aceptación se relaciona la orden de trabajo (GCV-FO-002); la SC y la OT llevan el mismo consecutivo
           var sq = ventasAsignarSecuencia_(s, extra.consecutivoFO004);
           c.CONSECUTIVO_FO004 = sq.CONSECUTIVO_FO004; if (!s.NUM_OT) c.NUM_OT = sq.NUM_OT;
-          if (extra.fechaLlegada) c.F_LLEGADA_EQUIPOS = ventasFecha_(extra.fechaLlegada);
+          if (extra.fechaLlegada && !ventasLlegadaPorAlmacen_(s)) c.F_LLEGADA_EQUIPOS = ventasFecha_(extra.fechaLlegada);
           break;
         case 'Programada':
+          // Fecha programada = fecha inicial estimada (entrega de los equipos por el cliente o visita en sitio)
           c.F_PROGRAMADA = ventasFecha_(extra.fechaProgramada) || f;
-          if (extra.fechaLlegada) c.F_LLEGADA_EQUIPOS = ventasFecha_(extra.fechaLlegada);
+          if (extra.fechaLlegada && !ventasLlegadaPorAlmacen_(s)) c.F_LLEGADA_EQUIPOS = ventasFecha_(extra.fechaLlegada);
           if (!s.NUM_OT) { var sq2 = ventasAsignarSecuencia_(s); c.NUM_OT = sq2.NUM_OT; if (!s.CONSECUTIVO_FO004) c.CONSECUTIVO_FO004 = sq2.CONSECUTIVO_FO004; }
           break;
         case 'En ejecución':

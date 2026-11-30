@@ -1601,7 +1601,9 @@ function pintarDetalle(sub){
   // General
   h += '<div class="subvista" id="sv-general"><div class="tarjeta"><div class="grid g4">' +
     campoE('CANAL','Canal','sel',CAT.canales) + campoE('COMERCIAL','Comercial') + campoE('LUGAR_SERVICIO','Lugar','sel',CAT.lugares) + campoE('TIPO_CLIENTE','Tipo cliente','sel',CAT.tiposCliente) +
-    campoE('CONTACTO','Contacto') + campoE('TELEFONO_CONTACTO','Teléfono') + campoE('CORREO_CONTACTO','Correo') + campoE('F_LLEGADA_EQUIPOS','Llegada de equipos','date') +
+    campoE('CONTACTO','Contacto') + campoE('TELEFONO_CONTACTO','Teléfono') + campoE('CORREO_CONTACTO','Correo') + (s.RUTA && s.RUTA.almacenActivo && s.RUTA.ruta !== 'tercero-sitio'
+      ? '<label class="campo"><span>Llegada real de equipos (la registra el Almacén)</span><input value="' + esc(fFecha(s.F_LLEGADA_EQUIPOS) || 'Pendiente de recepción en el Almacén') + '" readonly></label>'
+      : campoE('F_LLEGADA_EQUIPOS','Llegada de equipos','date')) + '<label class="campo"><span>Fecha programada (estimada)</span><input value="' + esc(fFecha(s.F_PROGRAMADA) || '—') + '" readonly></label>' +
     campoE('REFERENCIA','Referencia','',null,'col2') + campoE('F_PROXIMO_SEGUIMIENTO','Próximo seguimiento','date') + campoE('NUM_CONTRATO','N° contrato / orden de servicio') +
     campoE('OBSERVACIONES','Observaciones','area',null,'col4') +
     '</div><div class="acciones" style="margin-top:10px"><button class="btn" onclick="guardarGeneral()">Guardar cambios</button>' +
@@ -1796,7 +1798,7 @@ function subTab(n){
 }
 function guardarGeneral(){
   var c = {};
-  ['CANAL','COMERCIAL','LUGAR_SERVICIO','TIPO_CLIENTE','CONTACTO','TELEFONO_CONTACTO','CORREO_CONTACTO','F_LLEGADA_EQUIPOS','REFERENCIA','F_PROXIMO_SEGUIMIENTO','NUM_CONTRATO','OBSERVACIONES'].forEach(function(k){ c[k] = val('ge-' + k); });
+  ['CANAL','COMERCIAL','LUGAR_SERVICIO','TIPO_CLIENTE','CONTACTO','TELEFONO_CONTACTO','CORREO_CONTACTO','F_LLEGADA_EQUIPOS','REFERENCIA','F_PROXIMO_SEGUIMIENTO','NUM_CONTRATO','OBSERVACIONES'].forEach(function(k){ if ($('ge-' + k)) c[k] = val('ge-' + k); });
   srv('ventasActualizarSolicitud', [DET.solicitud.ID, c], function(r){ toast(r.sinCambios ? 'Sin cambios.' : 'Datos actualizados.'); recargarDetalle('general'); });
 }
 function guardarEquiposDet(){
@@ -1841,10 +1843,10 @@ function formEstado(nuevo){
   if (nuevo === 'Cerrada por desistimiento') h += '<label class="campo req"><span>Motivo</span><select id="fe-motivo">' + opciones(CAT.motivosDesistimiento, '', '-') + '</select></label>';
   if (nuevo === 'Solicitud de calibración recibida'){
     h += '<label class="campo"><span>Consecutivo GCV-FO-004 (vacío = automático)</span><input id="fe-fo004" value="' + esc(s.CONSECUTIVO_FO004) + '"></label>';
-    h += '<label class="campo"><span>Fecha de llegada de equipos</span><input type="date" id="fe-llegada" value="' + esc(String(s.F_LLEGADA_EQUIPOS || '').substring(0,10)) + '"></label>';
+    if (!(s.RUTA && s.RUTA.almacenActivo && s.RUTA.ruta !== 'tercero-sitio')) h += '<label class="campo"><span>Fecha de llegada de equipos</span><input type="date" id="fe-llegada" value="' + esc(String(s.F_LLEGADA_EQUIPOS || '').substring(0,10)) + '"></label>';
   }
   if (nuevo === 'Programada'){
-    h += '<label class="campo req"><span>Fecha programada (entrega de los equipos por el cliente o visita en sitio)</span><input type="date" id="fe-prog"></label>';
+    h += '<label class="campo req"><span>Fecha programada · estimada (entrega de los equipos por el cliente o visita en sitio)</span><input type="date" id="fe-prog"></label>';
     h += '<div class="aviso info col2">La llegada de los equipos la registra el <b>Almacén</b> al hacer la recepción con la ' + esc(s.NUM_OT || 'OT') + ': desde el día siguiente se cuentan los días hábiles. Desde ahí el Almacén mueve los estados (en ejecución, resultados, entregada) y Ventas factura cuando se despachan.</div>';
   }
   if (nuevo === 'En seguimiento') h += '<label class="campo"><span>Próximo seguimiento</span><input type="date" id="fe-prox"></label>';
