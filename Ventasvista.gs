@@ -232,6 +232,10 @@ function ventasVistaHtml_() {
         <label class="campo col2"><span>Escoger una cotización del sistema</span><select id="ns-cotsel" onchange="nsCotSel()"><option value="">— Escriba el número si no está en la lista —</option></select></label>
         <label class="campo req" id="ns-cot-l"><span>Número de cotización</span><input id="ns-cot" placeholder="Ej.: 2026-0100, contrato u orden de servicio" onchange="nsCotElegida()"></label>
         <label class="campo"><span>Referencia / asunto</span><input id="ns-ref" placeholder="Ej.: Calibración de termohigrómetros sede norte"></label>
+        <label class="campo req col2"><span>¿Cómo aceptó el cliente la cotización?</span><select id="ns-acep" onchange="nsAcep()"></select></label>
+        <label class="campo" id="ns-acepnum-l"><span>N° / referencia de la aceptación</span><input id="ns-acepnum" placeholder="N° de orden, contrato o asunto del correo"></label>
+        <label class="campo" id="ns-soporte-l"><span>Soporte de la aceptación</span><input type="file" id="ns-soporte" accept=".pdf,image/*,.doc,.docx,.msg,.eml"></label>
+        <div class="col4" id="ns-acep-av"></div>
       </div>
     </div>
     <div class="tarjeta">
@@ -1317,7 +1321,7 @@ function limpiarNueva(){
   ['ns-ref','ns-nit','ns-nombre','ns-contacto','ns-tel','ns-correo','ns-ciudad','ns-dir','ns-correofac','ns-obs','ns-cot','ns-consec',
    'ns-entmisma','ns-entnombre','ns-entdir','ns-entciudad','ns-enttel','ns-correocert','ns-sitcontacto','ns-sitdir','ns-sittel','ns-sitcorreo',
    'ns-facnombre','ns-facnit','ns-factel','ns-faccierre','ns-terc'].forEach(function(i){ setv(i, ''); });
-  $('ns-facigual').checked = false; $('ns-desde-cot').innerHTML = ''; NS_COT_CANT = 0; pintarDatalistCots(); setv('ns-cotsel', '');
+  $('ns-facigual').checked = false; $('ns-desde-cot').innerHTML = ''; if ($('ns-acep')) { $('ns-acep').selectedIndex = 0; $('ns-acepnum').value = ''; $('ns-soporte').value = ''; } NS_COT_CANT = 0; pintarDatalistCots(); setv('ns-cotsel', '');
   $('ns-consec').placeholder = CAT.siguienteSC ? 'Se asigna al registrar · próximo ' + CAT.siguienteSC : 'Se asigna al registrar';
   setv('ns-fecha', hoyISO());
   $('ns-canal').innerHTML = opciones(CAT.canales, '', '-');
@@ -1325,6 +1329,7 @@ function limpiarNueva(){
   $('ns-tipo').innerHTML = opciones(CAT.tiposCliente, 'Privado');
   eqEditor('ns-equipos', []);
   confEditor('ns-conf', {}, CAT.reglasFO004);
+  nsAcep();
   nsEntrega();
   $('ns-ktipo').innerHTML = opciones(CAT.tiposContrato || ['Contrato privado', 'Contrato público', 'Orden de servicio'], 'Contrato privado');
   ['ns-knum', 'ns-kos', 'ns-kllegada'].forEach(function(i){ setv(i, ''); });
@@ -1421,6 +1426,28 @@ function elegirCliente(c, parecidos, cb){
   }, 'Continuar');
 }
 // Campos del GCV-FO-004 V2 que se guardan con la solicitud (hoja VENTAS_FO004)
+// Aceptación: con la solicitud GCV-FO-004 diligenciada, o sin ella (verbal, escrito, orden de servicio o contrato) bajo el estándar del laboratorio
+function nsSinFO004(){ var e = $('ns-acep'); return !!(e && e.value && e.selectedIndex > 0); }
+function nsAcep(){
+  var sel = $('ns-acep'); if (!sel) return;
+  if (!sel.options.length) sel.innerHTML = opciones(CAT.mediosAceptacion || ['Solicitud GCV-FO-004 diligenciada', 'Verbal', 'Por escrito / correo', 'Orden de servicio', 'Contrato']);
+  var sin = nsSinFO004(), verbal = val('ns-acep') === 'Verbal';
+  $('ns-acepnum-l').style.display = sin && !verbal ? '' : 'none';
+  $('ns-acepnum-l').className = 'campo' + (sin && !verbal ? ' req' : '');
+  $('ns-soporte-l').querySelector('span').textContent = sin ? 'Soporte de la aceptación (' + val('ns-acep') + ')' : 'GCV-FO-004 firmado por el cliente (soporte de la aceptación)';
+  $('ns-acep-av').innerHTML = sin ? '<div class="aviso adv">Sin solicitud GCV-FO-004: los equipos se calibran <b>bajo el estándar del laboratorio</b> (puntos del GCV-FO-005, método vigente del laboratorio y sin declaración de conformidad). Solo son obligatorios los datos del cliente y los equipos.' + (verbal ? ' En la aceptación verbal anote en Observaciones quién aceptó y cuándo.' : '') + '</div>'
+    : '<p class="ayuda">La solicitud GCV-FO-004 diligenciada sobre la cotización es la aceptación del cliente. Adjunte el formato firmado: queda como soporte y no se puede eliminar.</p>';
+  if (sin) { setv('ns-conf-sol', 'NO'); var cs = $('ns-conf-sol'); if (cs) { cs.dispatchEvent(new Event('change')); cs.disabled = true; } }
+  else { var cs2 = $('ns-conf-sol'); if (cs2) cs2.disabled = false; }
+}
+function nsLeerArchivo(id, cb){
+  var inp = $(id), f = inp && inp.files && inp.files[0];
+  if (!f) return cb(null);
+  if (f.size > 15 * 1024 * 1024) { toast('El soporte supera 15 MB.', 'err'); return; }
+  var r = new FileReader();
+  r.onload = function(){ cb({ nombre: f.name, mime: f.type || 'application/octet-stream', base64: String(r.result).split(',')[1] }); };
+  r.readAsDataURL(f);
+}
 function nsLeerFO004(conf){
   var v = function(id){ var e = $(id); return e && !e.disabled ? val(id) : ''; };
   return { NUM_COTIZACION: v('ns-cot'), CORREO_CERTIFICADO: v('ns-correocert'),
@@ -1434,6 +1461,12 @@ function nsLeerFO004(conf){
 // Campos obligatorios (*) del GCV-FO-004
 function nsFaltanFO004(f, eqs, conContrato){
   var x = [], pide = function(ok, t){ if (!ok) x.push(t); };
+  if (!conContrato && nsSinFO004()) {
+    pide(f.NUM_COTIZACION, 'Número de cotización'); pide(eqs.length, 'Al menos un equipo a calibrar');
+    if (val('ns-acep') !== 'Verbal') pide(val('ns-acepnum') || ($('ns-soporte').files || []).length, 'N° o soporte de la aceptación (' + val('ns-acep') + ')');
+    eqs.forEach(function(e, i){ if (!String(e.EQUIPO || '').trim()) x.push('Equipo ' + (i + 1) + ': equipo'); });
+    return x;
+  }
   pide(conContrato || f.NUM_COTIZACION, 'Número de cotización');
   pide(f.CERT_NOMBRE, 'Nombre o razón social a quién se le emitirá el certificado'); pide(f.CERT_DIRECCION, 'Dirección (certificados)'); pide(f.CERT_CIUDAD, 'Ciudad (certificados)');
   pide(f.CERT_CONTACTO, 'Nombre del cliente o contacto'); pide(f.CERT_TELEFONO || f.CERT_CORREO, 'Teléfono o correo electrónico');
@@ -1458,7 +1491,8 @@ function guardarSolicitud(){
     // La regla del formato (Aceptación Simple, ILAC G8, Sigma 3, Sigma 6) se valida con la regla equivalente de Ventas
     conformidad: { SOLICITA: conf.SOLICITA, NORMA: conf.NORMA, REGLA: conf.REGLA },
     TERCERIZADO_A_IMC: fo4.TERCERIZADO_A_IMC,
-    fo004: fo4
+    fo004: fo4,
+    aceptacion: { MEDIO: val('ns-acep'), NUMERO: val('ns-acepnum') }
   };
   if (!datos.cliente.NIT || !datos.cliente.NOMBRE || !datos.solicitud.CANAL || !datos.solicitud.COMERCIAL){ toast('Complete los campos obligatorios (*).', 'err'); return; }
   if (modoContrato()) {
@@ -1474,7 +1508,7 @@ function guardarSolicitud(){
     // El cliente pudo cambiar por el registrado
     datos.cliente.NIT = val('ns-nit'); datos.cliente.NOMBRE = val('ns-nombre');
     if (NS_NUEVO_OK && NS_NUEVO_OK === claveNit(datos.cliente.NIT)) datos.cliente.CONFIRMAR_NUEVO = true;
-    crearSolicitud(datos);
+    nsLeerArchivo('ns-soporte', function(adj){ if (adj && !datos.contrato) datos.soporteAceptacion = adj; crearSolicitud(datos); });
   });
 }
 function crearSolicitud(datos){
@@ -1542,9 +1576,15 @@ function pintarDetalle(sub){
   if (!s.NUM_OT && s.OT_PREVISTA) flags += '<div class="aviso info">🔢 Consecutivo de la SC: <b>' + esc(s.CONSECUTIVO_FO004) + '</b> → la orden de trabajo será la <b>' + esc(s.OT_PREVISTA) + '</b> (misma secuencia).</div>';
   else if (!s.NUM_OT && s.SIGUIENTE_SC && ['Cotizada', 'En seguimiento', 'Cerrada por venta'].indexOf(s.ESTADO) > -1)
     flags += '<div class="aviso info">🔢 La SC y la OT llevan el mismo consecutivo. Siguiente libre: <b>' + esc(s.SIGUIENTE_SC) + '</b>. <button class="btn mini" onclick="reservarConsecutivo()">Asignar ' + esc(s.SIGUIENTE_SC) + ' para el GCV-FO-004</button></div>';
-  if (s.NUM_COTIZACION_DOC && s.TIPO_ACEPTACION === 'Cotización aceptada') flags += '<div class="aviso ok">✔ El cliente aceptó la cotización N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b> con la solicitud de calibración <b>' + esc(s.CONSECUTIVO_FO004) + '</b> (GCV-FO-004)' + (s.NUM_OT ? ' · Orden de trabajo <b>' + esc(s.NUM_OT) + '</b>' : '') + '. La revisión de requisitos (5.2) se hizo al cotizar.</div>';
+  var sops = []; try { sops = JSON.parse(s.SOPORTES_ACEPTACION || '[]') || []; } catch (x) { sops = []; }
+  if (s.ESTANDAR_LAB === 'SI') flags += '<div class="aviso adv">El cliente aceptó <b>sin la solicitud GCV-FO-004</b>: los equipos se calibran bajo el <b>estándar del laboratorio</b> (puntos del GCV-FO-005, método vigente, sin declaración de conformidad).</div>';
+  if (s.NUM_OT && s.TIPO_CIERRE === 'Venta' && s.NUM_COTIZACION_DOC) flags += '<div class="aviso info">📎 Soportes de la aceptación: ' +
+    (sops.length ? sops.map(function(x, i){ return '<a href="' + esc(x.url) + '" target="_blank">' + esc(x.tipo) + ' (v' + (i + 1) + ', ' + esc(x.fecha) + ')</a>'; }).join(' · ') : '<b>ninguno</b>') +
+    ' <label class="btn mini sec" style="margin-left:6px">＋ Agregar soporte<input type="file" hidden onchange="agregarSoporte(this)"></label> <small>(no se eliminan)</small></div>';
+  if (s.NUM_COTIZACION_DOC && s.TIPO_ACEPTACION === 'Cotización aceptada' && s.ESTANDAR_LAB !== 'SI') flags += '<div class="aviso ok">✔ El cliente aceptó la cotización N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b> con la solicitud de calibración <b>' + esc(s.CONSECUTIVO_FO004) + '</b> (GCV-FO-004)' + (s.NUM_OT ? ' · Orden de trabajo <b>' + esc(s.NUM_OT) + '</b>' : '') + '. La revisión de requisitos (5.2) se hizo al cotizar.</div>';
   else if (s.NUM_COTIZACION_DOC && s.CONSECUTIVO_FO004 && ['Recibida','En revisión de requisitos','Cotizada','En seguimiento','Cerrada por venta'].indexOf(s.ESTADO) > -1)
     flags += '<div class="aviso adv">La solicitud de calibración <b>' + esc(s.CONSECUTIVO_FO004) + '</b> (GCV-FO-004) se creó sobre la cotización N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b>: es la aceptación del cliente y la revisión de requisitos ya se hizo al cotizar. <button class="btn mini ok" onclick="aceptarFO004()">Registrar aceptación y crear la OT</button></div>';
+  if (s.AVANCE_ALMACEN) flags += '<div class="aviso info">📦 Almacén · ' + esc(s.NUM_OT) + ': ' + esc(s.AVANCE_ALMACEN.resumen) + '. Los estados En ejecución, Resultados emitidos y Entregada los mueve el Almacén.</div>';
   if (s.URL_COTIZACION) flags += '<div class="aviso info">💲 Cotización cargada' + (s.NUM_COTIZACION_DOC ? ' N° <b>' + esc(s.NUM_COTIZACION_DOC) + '</b>' : '') + ': <a href="' + esc(s.URL_COTIZACION) + '" target="_blank">Ver cotización</a></div>';
   if (s.URL_SOLICITUD_CLIENTE) flags += '<div class="aviso info">📄 Documento con que el cliente pidió el servicio: <a href="' + esc(s.URL_SOLICITUD_CLIENTE) + '" target="_blank">Ver solicitud del cliente</a></div>';
   if (s.NUM_CONTRATO) flags += '<div class="aviso info">' + esc(s.TIPO_ACEPTACION) + ' N° <b>' + esc(s.NUM_CONTRATO) + '</b>: este número reemplaza al de la cotización en la orden de trabajo interna (5.7).</div>';
@@ -1739,6 +1779,14 @@ function lsGuardar(){
   var lista = DET.equipos.map(function(e){ return { ID_EQUIPO: e.ID_EQUIPO, LUGAR: LS.m[e.ID_EQUIPO] }; });
   srv('ventasGuardarLugares', [DET.solicitud.ID, lista], function(r){ toast(r.sinCambios ? 'Sin cambios.' : 'Distribución guardada: ' + r.laboratorio + ' en laboratorio · ' + r.sitio + ' en sitio.'); recargarDetalle('lugar'); });
 }
+function agregarSoporte(inp){
+  var f = inp.files && inp.files[0]; if (!f) return;
+  var tipo = prompt('Tipo de soporte (ej.: GCV-FO-004 firmado, correo de aceptación, orden de servicio):', DET.solicitud.ESTANDAR_LAB === 'SI' ? 'Soporte de aceptación' : 'GCV-FO-004 firmado');
+  if (tipo === null) { inp.value = ''; return; }
+  var r = new FileReader();
+  r.onload = function(){ srv('ventasAgregarSoporteAceptacion', [DET.solicitud.ID, { nombre: f.name, mime: f.type || 'application/octet-stream', base64: String(r.result).split(',')[1] }, tipo || 'Soporte de aceptación'], function(x){ toast('Soporte agregado (versión ' + x.total + ').'); recargarDetalle(); }); };
+  r.readAsDataURL(f);
+}
 function aceptarFO004(){
   srv('ventasAceptarSolicitudFO004', [DET.solicitud.ID], function(r){ toast('Aceptación registrada. Solicitud ' + r.SC + ' → OT ' + r.NUM_OT + ' creada.'); recargarDetalle('timeline'); });
 }
@@ -1784,7 +1832,7 @@ function guardarConf(){
 function formEstado(nuevo){
   if (!nuevo) return;
   var s = DET.solicitud, h = '<div class="grid g2">';
-  h += '<label class="campo"><span>Fecha</span><input type="date" id="fe-fecha" value="' + hoyISO() + '"></label>';
+  h += '<label class="campo"><span>Fecha del registro</span><input type="date" id="fe-fecha" value="' + hoyISO() + '"></label>';
   if (nuevo === 'Cerrada por venta'){
     h += '<label class="campo req"><span>Forma de aceptación</span><select id="fe-acep">' + opciones(CAT.tiposAceptacion, s.TIPO_CLIENTE === 'Público' ? 'Contrato público' : '', '-') + '</select></label>';
     h += '<label class="campo"><span>N° orden de servicio / contrato</span><input id="fe-contrato" value="' + esc(s.NUM_CONTRATO) + '"></label>';
@@ -1796,9 +1844,8 @@ function formEstado(nuevo){
     h += '<label class="campo"><span>Fecha de llegada de equipos</span><input type="date" id="fe-llegada" value="' + esc(String(s.F_LLEGADA_EQUIPOS || '').substring(0,10)) + '"></label>';
   }
   if (nuevo === 'Programada'){
-    h += '<label class="campo req"><span>Fecha programada</span><input type="date" id="fe-prog"></label>';
-    h += '<label class="campo' + (s.LUGAR_SERVICIO === 'En sitio' ? '' : ' req') + '"><span>Fecha de llegada de equipos</span><input type="date" id="fe-llegada" value="' + esc(String(s.F_LLEGADA_EQUIPOS || '').substring(0,10)) + '"></label>';
-    h += '<div class="aviso info col2">Los días hábiles se cuentan desde el día siguiente a la llegada del equipo. Se asignará número de OT y se avisará al laboratorio.</div>';
+    h += '<label class="campo req"><span>Fecha programada (entrega de los equipos por el cliente o visita en sitio)</span><input type="date" id="fe-prog"></label>';
+    h += '<div class="aviso info col2">La llegada de los equipos la registra el <b>Almacén</b> al hacer la recepción con la ' + esc(s.NUM_OT || 'OT') + ': desde el día siguiente se cuentan los días hábiles. Desde ahí el Almacén mueve los estados (en ejecución, resultados, entregada) y Ventas factura cuando se despachan.</div>';
   }
   if (nuevo === 'En seguimiento') h += '<label class="campo"><span>Próximo seguimiento</span><input type="date" id="fe-prox"></label>';
   if (nuevo === 'Facturada') h += '<label class="campo req"><span>N° de factura</span><input id="fe-factura"></label>';

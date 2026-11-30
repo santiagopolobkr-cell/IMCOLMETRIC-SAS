@@ -143,7 +143,11 @@ var VENTAS_HOJAS = {
       // Cotización cargada (GCV-FO-003 en PDF, Word o Excel) y su valor
       'URL_COTIZACION', 'NUM_COTIZACION_DOC', 'VALOR_COTIZACION',
       // GCV-FO-004: correo al que se envían los certificados
-      'CORREO_CERTIFICADO']
+      'CORREO_CERTIFICADO',
+      // Soportes de la aceptación (GCV-FO-004 firmado, correo, orden de servicio, contrato): JSON, solo se agregan, no se borran
+      'SOPORTES_ACEPTACION',
+      // SI: el cliente aceptó sin GCV-FO-004 y se calibra bajo el estándar del laboratorio
+      'ESTANDAR_LAB']
   },
   EQUIPOS: {
     nombre: 'VENTAS_EQUIPOS',
@@ -788,7 +792,7 @@ function ventasCatalogos() { seguridadRPC_();
       plazos: VENTAS_CFG.MAGNITUDES,
       plazoTercerizado: VENTAS_CFG.PLAZO_TERCERIZADO,
       resultadosRevision: VENTAS_CFG.RESULTADOS_REVISION,
-      reglas: VENTAS_CFG.REGLAS_DECISION,
+      reglas: VENTAS_CFG.REGLAS_DECISION, mediosAceptacion: VENTAS_MEDIOS_ACEPTACION,
       tiposAceptacion: VENTAS_CFG.TIPOS_ACEPTACION,
       tiposContrato: VENTAS_CFG.TIPOS_CONTRATO,
       estadosImportables: VENTAS_ESTADOS_IMPORTABLES,
@@ -1246,17 +1250,41 @@ function ventasEventoAlmacen_(ot, evento, d) {
   } else if (evento === 'retornoTercero') {
     terc.forEach(function (t) { ventasActualizarFila_('TERCERIZADOS', t._fila, { F_ENTRADA: ventasFecha_(d.fecha), NUM_CERTIFICADO: d.certificado || t.NUM_CERTIFICADO,
       ESTADO: t.CERT_REVISADO === 'SÍ' && t.ENTREGABLE_VERIFICADO === 'SÍ' ? 'Verificado' : 'Recibido - por verificar' }); });
-  } else if (evento === 'recepcion' && !s.F_LLEGADA_EQUIPOS && d.fecha) {
-    ventasActualizarFila_('SOLICITUDES', s._fila, { F_LLEGADA_EQUIPOS: ventasFecha_(d.fecha) });
-    ventasRecalcularCompromiso_(s.ID);
+  } else if (evento === 'recepcion' && d.fecha) {
+    // La llegada de los equipos (inicio del conteo de días hábiles) es la de la primera recepción en el almacén
+    var yaRecibido = ventasFiltrar_('HISTORIAL', 'ID_SOLICITUD', s.ID).some(function (h) { return String(h.ACCION).indexOf('Almacén: equipos recibidos') === 0; });
+    if (!yaRecibido || !s.F_LLEGADA_EQUIPOS) {
+      ventasActualizarFila_('SOLICITUDES', s._fila, { F_LLEGADA_EQUIPOS: ventasFecha_(d.fecha) });
+      ventasRecalcularCompromiso_(s.ID);
+    }
   }
-  var objetivo = { recepcion: 'Programada', salida: 'En ejecución', envioTercero: 'En servicio tercerizado', retorno: 'Resultados emitidos',
-    retornoTercero: 'Resultados emitidos', finSitio: 'Resultados emitidos', despacho: 'Entregada' }[evento];
   var nombres = { recepcion: 'Almacén: equipos recibidos', envioTercero: 'Almacén: equipos enviados al tercero', retornoTercero: 'Almacén: equipos regresaron del tercero',
     salida: 'Almacén: salida al área técnica', retorno: 'Almacén: retorno del área técnica', despacho: 'Almacén: despacho al cliente', finSitio: 'Almacén: servicio en sitio finalizado' };
-  ventasLog_(s.ID, nombres[evento] || 'Almacén: ' + evento, s.ESTADO, s.ESTADO, d.detalle || '');
-  if (objetivo) ventasAvanzarAuto_(s.ID, objetivo, nombres[evento]);
+  var av = ventasAvanceAlmacen_(s);
+  ventasLog_(s.ID, nombres[evento] || 'Almacén: ' + evento, s.ESTADO, s.ESTADO, [d.detalle || '', av ? av.resumen : ''].filter(Boolean).join(' · '));
+  if (evento === 'envioTercero') ventasAvanzarAuto_(s.ID, 'En servicio tercerizado', nombres[evento]);
+  if (av && av.objetivo) ventasAvanzarAuto_(s.ID, av.objetivo, nombres[evento] + ' (' + av.resumen + ')');
 }
+// Estado de Ventas que corresponde a los equipos de la OT en el almacén. Solo se avanza a «Resultados emitidos» o «Entregada»
+// cuando están TODOS los equipos de la OT (los cotizados en Ventas) y todos retornaron o se despacharon: así, con 300 equipos,
+// el primer retorno o despacho parcial no cierra la OT.
+function ventasAvanceAlmacen_(s) {
+  if (!s || !s.NUM_OT) return null;
+  var alm = ventasAlmacenOT_(s.NUM_OT);
+  if (!alm || !alm.equipos.length) return null;
+  var eqs = alm.equipos, n = eqs.length;
+  var esperado = ventasFiltrar_('EQUIPOS', 'ID_SOLICITUD', s.ID).reduce(function (a, e) { return a + (ventasNum_(e.CANTIDAD) || 1); }, 0);
+  var cuenta = function (sits) { return eqs.filter(function (e) { return sits.indexOf(e.situacion) !== -1; }).length; };
+  var listos = cuenta(['Listo para despacho', 'Despachado']), desp = cuenta(['Despachado']);
+  var completo = n >= esperado;
+  var objetivo = 'Programada';
+  if (alm.movimientos.some(function (m) { return /^Salida al área técnica|^Registro en sitio|^Envío al tercero/.test(String(m.evento)); })) objetivo = 'En ejecución';
+  if (completo && listos === n) objetivo = 'Resultados emitidos';
+  if (completo && desp === n) objetivo = 'Entregada';
+  var resumen = n + (esperado ? ' de ' + esperado : '') + ' equipo(s) recibidos · ' + listos + ' con retorno · ' + desp + ' despachados' + (!completo ? ' · faltan ' + (esperado - n) + ' por recibir' : '');
+  return { objetivo: objetivo, resumen: resumen, recibidos: n, esperado: esperado, listos: listos, despachados: desp };
+}
+
 
 /* ===================================== SOLICITUDES (5.1) ============================ */
 
@@ -1273,6 +1301,10 @@ function ventasCrearSolicitud(datos) { seguridadRPC_();
       if (!c.NIT || !c.NOMBRE) throw new Error('Debe indicar NIT y nombre del cliente.');
       if (!s.CANAL) throw new Error('Debe indicar el canal de recepción.');
       if (!s.COMERCIAL) throw new Error('Debe asignar un comercial responsable.');
+      var acep0 = datos.aceptacion || {};
+      if (!k && datos.fo004 && String(datos.fo004.NUM_COTIZACION || '').trim() && VENTAS_MEDIOS_ACEPTACION.indexOf(acep0.MEDIO) > 1 &&
+        !String(acep0.NUMERO || '').trim() && !(datos.soporteAceptacion && datos.soporteAceptacion.base64))
+        throw new Error('Indique el número o adjunte el soporte de la aceptación (' + acep0.MEDIO + ').');
       if (datos.fo004 && !ventasCorreoOk_(datos.fo004.CORREO_CERTIFICADO)) throw new Error('El correo de emisión del certificado no es válido.');
       if (k) {
         if (VENTAS_CFG.TIPOS_CONTRATO.indexOf(k.TIPO) === -1) throw new Error('Seleccione el tipo de contrato (contrato privado, contrato público u orden de servicio).');
@@ -1357,7 +1389,7 @@ function ventasCrearSolicitud(datos) { seguridadRPC_();
       var rutaMsg = '';
       if (datos.ruta && (datos.ruta.ALCANCE || datos.ruta.TERCERIZADO)) rutaMsg = ventasDefinirRuta_(ventasBuscar_('SOLICITUDES', 'ID', id), datos.ruta).mensaje;
       // Con cotización, la SC (GCV-FO-004) es la aceptación del cliente: se registra y se crea la OT
-      if (!k && datos.fo004 && String(datos.fo004.NUM_COTIZACION || '').trim()) { var ac = ventasAceptarConFO004_(id); ot = ac.NUM_OT || ot; }
+      if (!k && datos.fo004 && String(datos.fo004.NUM_COTIZACION || '').trim()) { var ac = ventasAceptarConFO004_(id, datos.aceptacion, datos.soporteAceptacion); ot = ac.NUM_OT || ot; }
       if (k) ventasNotificarRol_(['COMERCIAL', 'LABORATORIO', 'DIRECTOR_TECNICO'], '📄 Orden de servicio por contrato ' + id + ' de ' + c.NOMBRE + ' (' + k.TIPO + ' N° ' + reg.NUM_CONTRATO + '). OT ' + ot + ': lista para programar.');
       else if (!ot) ventasNotificarRol_(['COMERCIAL'], 'Nueva solicitud ' + id + ' de ' + c.NOMBRE + ' asignada a ' + s.COMERCIAL + '.', s.COMERCIAL);
       return { ID: id, NUM_OT: ot, mensajeRuta: rutaMsg, SC: fo4.sc || '', COTIZACION: fo4.cotizacion || '' };
@@ -1412,6 +1444,17 @@ function ventasDetalle(id) { seguridadRPC_();
   return ventasRespuesta_(function () {
     var s = ventasBuscar_('SOLICITUDES', 'ID', id);
     if (!s) throw new Error('No existe la solicitud ' + id);
+    // El estado de la ejecución sigue al almacén: se actualiza al abrir el detalle si quedó atrás
+    if (s.NUM_OT && s.TIPO_CIERRE === 'Venta' && ['Facturada', 'Postventa'].indexOf(s.ESTADO) === -1) {
+      try {
+        ventasConLock_(function () {
+          var av = ventasAvanceAlmacen_(s);
+          if (av && VENTAS_ESTADOS.indexOf(av.objetivo) > VENTAS_ESTADOS.indexOf(s.ESTADO)) ventasAvanzarAuto_(s.ID, av.objetivo, 'sincronización con el Almacén (' + av.resumen + ')');
+        });
+        s = ventasBuscar_('SOLICITUDES', 'ID', id);
+      } catch (e) { Logger.log('Ventas: sincronización con el almacén: ' + e); }
+    }
+    s.AVANCE_ALMACEN = s.NUM_OT ? ventasAvanceAlmacen_(s) : null;
     var sem = ventasSemaforo_(s);
     s.SEMAFORO = sem.color; s.DIAS_TRANSCURRIDOS = sem.transcurridos; s.DIAS_PLAZO = sem.plazo; s.DIAS_RESTANTES = sem.restantes;
     s.SIGUIENTES = VENTAS_TRANSICIONES[s.ESTADO] || [];
@@ -1739,9 +1782,18 @@ function ventasValidarConformidad_(id, regla, adv) {
  * Avanza el flujo. extra = { observacion, motivo, tipoAceptacion, numContrato, consecutivoFO004,
  *   fechaLlegada, fechaProgramada, numFactura, fecha }
  */
+var VENTAS_ESTADOS_ALMACEN = ['En ejecución', 'Resultados emitidos', 'Entregada'];
 function ventasCambiarEstado(id, nuevo, extra) { seguridadRPC_();
   return ventasRespuesta_(function () {
-    return ventasConLock_(function () { return ventasCambiarEstado_(id, nuevo, extra); });
+    return ventasConLock_(function () {
+      var s0 = ventasBuscar_('SOLICITUDES', 'ID', id);
+      if (s0 && VENTAS_ESTADOS_ALMACEN.indexOf(nuevo) > -1) {
+        var r0 = ventasInfoRuta_(s0);
+        if (r0.almacenActivo && r0.ruta !== 'tercero-sitio')
+          throw new Error('«' + nuevo + '» lo registra el Almacén con sus movimientos (recepción, salida al área técnica, retorno y despacho) de la ' + (s0.NUM_OT || 'OT') + '. Ventas programa la entrega de los equipos y factura cuando el Almacén confirma el despacho.');
+      }
+      return ventasCambiarEstado_(id, nuevo, extra);
+    });
   });
 }
 function ventasCambiarEstado_(id, nuevo, extra) {
@@ -1806,8 +1858,6 @@ function ventasCambiarEstado_(id, nuevo, extra) {
         case 'Programada':
           c.F_PROGRAMADA = ventasFecha_(extra.fechaProgramada) || f;
           if (extra.fechaLlegada) c.F_LLEGADA_EQUIPOS = ventasFecha_(extra.fechaLlegada);
-          if (!c.F_LLEGADA_EQUIPOS && !s.F_LLEGADA_EQUIPOS && s.LUGAR_SERVICIO !== 'En sitio')
-            throw new Error('Registre la fecha de llegada de los equipos al laboratorio (inicia el conteo de días hábiles).');
           if (!s.NUM_OT) { var sq2 = ventasAsignarSecuencia_(s); c.NUM_OT = sq2.NUM_OT; if (!s.CONSECUTIVO_FO004) c.CONSECUTIVO_FO004 = sq2.CONSECUTIVO_FO004; }
           break;
         case 'En ejecución':
@@ -3188,6 +3238,7 @@ var VENTAS_COT_CONDICIONES = [
     "*Servicios tercerizados: 15 días hábiles",
     "5. Los días hábiles cuenta a partir del día siguiente a la llegada del equipo a nuestras instalaciones.",
     "6. Cualquier cambio en la oferta actual generará una nueva cotización.",
+    "*Si el cliente acepta esta cotización sin diligenciar la solicitud de calibración GCV-FO-004 (aceptación verbal, por escrito, orden de servicio o contrato), el laboratorio calibrará los equipos bajo su estándar de calibración: puntos de calibración del GCV-FO-005 Portafolio de servicios, método vigente del laboratorio y sin declaración de conformidad.",
     "7. Moneda: Pesos Colombianos",
     "8. Oferta válida por 15 días.",
     "9. Forma de pago: A convenir",
@@ -3504,7 +3555,8 @@ function ventasGuardarFO004_(id, f, conContrato) {
 // diligencia sobre la cotización ES su aceptación. Al registrarla la solicitud queda «Solicitud de calibración recibida» y se crea la OT
 // (GCV-FO-002) con el mismo consecutivo de la SC. La aceptación queda a nombre del comercial que registra la solicitud.
 var VENTAS_ESTADOS_PREVENTA = ['Recibida', 'En revisión de requisitos', 'Cotizada', 'En seguimiento', 'Cerrada por venta'];
-function ventasAceptarConFO004_(id) {
+function ventasAceptarConFO004_(id, acep, adj) {
+  acep = acep || {};
   var s = ventasBuscar_('SOLICITUDES', 'ID', id);
   if (!s) throw new Error('No existe la solicitud ' + id);
   var fo = ventasBuscar_('FO004', 'ID_SOLICITUD', id);
@@ -3512,18 +3564,45 @@ function ventasAceptarConFO004_(id) {
   if (!fo) throw new Error('La solicitud no tiene registrado el GCV-FO-004.');
   if (!cot) throw new Error('El GCV-FO-004 no indica la cotización que acepta.');
   if (VENTAS_ESTADOS_PREVENTA.indexOf(s.ESTADO) === -1) return { NUM_OT: s.NUM_OT || '', SC: s.CONSECUTIVO_FO004 || '', estado: s.ESTADO };
+  var medio = VENTAS_MEDIOS_ACEPTACION.indexOf(acep.MEDIO) > 0 ? acep.MEDIO : VENTAS_MEDIOS_ACEPTACION[0], sinFO = medio !== VENTAS_MEDIOS_ACEPTACION[0];
+  var numAc = String(acep.NUMERO || '').trim();
+  if (sinFO && medio !== 'Verbal' && !numAc && !(adj && adj.base64)) throw new Error('Indique el número o adjunte el soporte de la aceptación (' + medio + ').');
   var hoy = ventasAhora_(), sq = ventasAsignarSecuencia_(s);
   var c = { ESTADO: 'Solicitud de calibración recibida', TIPO_CIERRE: 'Venta', F_ACEPTADA: s.F_ACEPTADA || hoy, F_CIERRE: s.F_CIERRE || hoy,
-    F_SOLICITUD_CAL: hoy, F_COTIZADA: s.F_COTIZADA || hoy, TIPO_ACEPTACION: s.TIPO_ACEPTACION || 'Cotización aceptada',
-    CONSECUTIVO_FO004: sq.CONSECUTIVO_FO004, NUM_OT: s.NUM_OT || sq.NUM_OT, F_ACTUALIZACION: hoy };
+    F_SOLICITUD_CAL: hoy, F_COTIZADA: s.F_COTIZADA || hoy,
+    TIPO_ACEPTACION: sinFO ? (/contrato/i.test(medio) ? 'Contrato privado' : medio === 'Orden de servicio' ? 'Orden de servicio' : 'Cotización aceptada') : (s.TIPO_ACEPTACION || 'Cotización aceptada'),
+    CONSECUTIVO_FO004: sq.CONSECUTIVO_FO004, NUM_OT: s.NUM_OT || sq.NUM_OT, F_ACTUALIZACION: hoy, ESTANDAR_LAB: sinFO ? 'SI' : 'NO' };
+  if (sinFO && /contrato|orden de servicio/i.test(medio) && numAc) c.NUM_CONTRATO = numAc;
+  ventasAsegurarColumnas_('SOLICITUDES');
   ventasActualizarFila_('SOLICITUDES', s._fila, c);
   ventasFiltrar_('EQUIPOS', 'ID_SOLICITUD', id).forEach(function (e) { ventasActualizarFila_('EQUIPOS', e._fila, { ESTADO_EQUIPO: c.ESTADO }); });
   var quien = (typeof VENTAS_SESION !== 'undefined' && VENTAS_SESION && (VENTAS_SESION.nombre || VENTAS_SESION.usuario)) || ventasUsuario_();
-  ventasLog_(id, 'Aceptación del cliente: solicitud de calibración ' + c.CONSECUTIVO_FO004 + ' (GCV-FO-004) sobre la cotización ' + cot, s.ESTADO, c.ESTADO,
+  ventasLog_(id, sinFO ? 'Aceptación del cliente sin GCV-FO-004 (' + medio + (numAc ? ' N° ' + numAc : '') + ') sobre la cotización ' + cot
+      : 'Aceptación del cliente: solicitud de calibración ' + c.CONSECUTIVO_FO004 + ' (GCV-FO-004) sobre la cotización ' + cot, s.ESTADO, c.ESTADO,
+    (sinFO ? 'El cliente no envió la solicitud de calibración: los equipos se calibran bajo el estándar del laboratorio (puntos del GCV-FO-005, método vigente, sin declaración de conformidad). ' : '') +
     'La revisión de requisitos y capacidad (5.2) se hizo al cotizar. Registró la aceptación: ' + quien + '. Orden de trabajo ' + c.NUM_OT + ' (GCV-FO-002) creada: lista para programar (5.7).');
+  if (adj && adj.base64) ventasAgregarSoporte_(id, adj, sinFO ? medio : 'GCV-FO-004 firmado');
   if (String(s.TERCERIZADO).toUpperCase() === 'SI') ventasAsegurarCompraTercero_(Object.assign(s, c));
   ventasNotificarRol_(['COMERCIAL', 'LABORATORIO', 'DIRECTOR_TECNICO'], '📄 ' + s.CLIENTE + ' aceptó la cotización ' + cot + ' con la solicitud ' + c.CONSECUTIVO_FO004 + '. OT ' + c.NUM_OT + ': lista para programar.');
   return { NUM_OT: c.NUM_OT, SC: c.CONSECUTIVO_FO004, estado: c.ESTADO };
+}
+var VENTAS_MEDIOS_ACEPTACION = ['Solicitud GCV-FO-004 diligenciada', 'Verbal', 'Por escrito / correo', 'Orden de servicio', 'Contrato'];
+// Soportes de la aceptación: se agregan (nunca se borran ni se reemplazan); cada uno queda en Drive y en la línea de tiempo
+function ventasAgregarSoporte_(id, adj, tipo) {
+  var s = ventasBuscar_('SOLICITUDES', 'ID', id);
+  if (!s) throw new Error('No existe la solicitud ' + id);
+  if (!adj || !adj.base64) throw new Error('Adjunte el archivo del soporte.');
+  ventasAsegurarColumnas_('SOLICITUDES');
+  var url = ventasGuardarAdjuntoSolicitud_((s.NUM_OT || id) + ' ' + (tipo || 'Soporte de aceptación'), adj);
+  var lista = []; try { lista = JSON.parse(s.SOPORTES_ACEPTACION || '[]') || []; } catch (e) { lista = []; }
+  var quien = (typeof VENTAS_SESION !== 'undefined' && VENTAS_SESION && (VENTAS_SESION.nombre || VENTAS_SESION.usuario)) || ventasUsuario_();
+  lista.push({ url: url, nombre: String(adj.nombre || ''), tipo: tipo || 'Soporte de aceptación', fecha: ventasFmt_(ventasAhora_(), 'yyyy-MM-dd HH:mm'), usuario: quien });
+  ventasActualizarFila_('SOLICITUDES', s._fila, { SOPORTES_ACEPTACION: JSON.stringify(lista) });
+  ventasLog_(id, 'Soporte de aceptación agregado: ' + (tipo || 'Soporte'), s.ESTADO, s.ESTADO, String(adj.nombre || '') + ' · ' + url + ' (versión ' + lista.length + '; los soportes no se eliminan)');
+  return { url: url, total: lista.length };
+}
+function ventasAgregarSoporteAceptacion(id, adj, tipo) { seguridadRPC_();
+  return ventasRespuesta_(function () { return ventasConLock_(function () { return ventasAgregarSoporte_(id, adj, tipo); }); });
 }
 /** Para solicitudes ya creadas desde una cotización que quedaron en Recibida / revisión: registra la aceptación y crea la OT. */
 function ventasAceptarSolicitudFO004(id) { seguridadRPC_();
@@ -3588,7 +3667,7 @@ function ventasLlamar(usuario, fn, args) { seguridadRPC_();
       ventasImportarClientes: ventasImportarClientes, ventasLeerOTArchivo: ventasLeerOTArchivo, ventasLeerSolicitudArchivo: ventasLeerSolicitudArchivo,
       ventasVincularSC: ventasVincularSC, ventasUnirSolicitudAOT: ventasUnirSolicitudAOT, ventasConsultarPaquete: ventasConsultarPaquete,
       ventasDefinirRuta: ventasDefinirRuta, ventasRegistrarSC: ventasRegistrarSC, ventasPrepararSolicitud: ventasPrepararSolicitud,
-      ventasOTsCliente: ventasOTsCliente, ventasReservarConsecutivo: ventasReservarConsecutivo, ventasAceptarSolicitudFO004: ventasAceptarSolicitudFO004, ventasGuardarLugares: ventasGuardarLugares, ventasLeerCotizacionArchivo: ventasLeerCotizacionArchivo, ventasPrepararCotizacion: ventasPrepararCotizacion,
+      ventasOTsCliente: ventasOTsCliente, ventasReservarConsecutivo: ventasReservarConsecutivo, ventasAceptarSolicitudFO004: ventasAceptarSolicitudFO004, ventasAgregarSoporteAceptacion: ventasAgregarSoporteAceptacion, ventasGuardarLugares: ventasGuardarLugares, ventasLeerCotizacionArchivo: ventasLeerCotizacionArchivo, ventasPrepararCotizacion: ventasPrepararCotizacion,
       ventasConsultarCotizacion: ventasConsultarCotizacion, ventasAsociarCotizacion: ventasAsociarCotizacion,
       ventasCotDatos: ventasCotDatos, ventasCotGuardar: ventasCotGuardar, ventasCotGuardarPdf: ventasCotGuardarPdf, ventasCotCambiarEstado: ventasCotCambiarEstado,
       ventasPortafolioGuardar: ventasPortafolioGuardar, ventasPortafolioEliminar: ventasPortafolioEliminar, ventasPortafolioImportar: ventasPortafolioImportar,
@@ -3603,7 +3682,7 @@ function ventasLlamar(usuario, fn, args) { seguridadRPC_();
       ventasEncuestaSemestral: 'crear', ventasGenerarFO001: 'editar', ventasGenerarFO002: 'editar', ventasGenerarFO003: 'editar', ventasGenerarFO004: 'editar', ventasImportarOT: 'crear',
       ventasGuardarContrato: 'editar', ventasImportarClientes: 'crear', ventasLeerOTArchivo: 'crear', ventasLeerSolicitudArchivo: 'crear',
       ventasVincularSC: 'editar', ventasUnirSolicitudAOT: 'eliminar', ventasDefinirRuta: 'editar', ventasRegistrarSC: 'editar', ventasPrepararSolicitud: 'crear',
-      ventasLeerCotizacionArchivo: 'editar', ventasPrepararCotizacion: 'editar', ventasAsociarCotizacion: 'editar', ventasReservarConsecutivo: 'editar', ventasAceptarSolicitudFO004: 'editar', ventasGuardarLugares: 'editar',
+      ventasLeerCotizacionArchivo: 'editar', ventasPrepararCotizacion: 'editar', ventasAsociarCotizacion: 'editar', ventasReservarConsecutivo: 'editar', ventasAceptarSolicitudFO004: 'editar', ventasAgregarSoporteAceptacion: 'editar', ventasGuardarLugares: 'editar',
       ventasCotGuardar: 'crear', ventasCotGuardarPdf: 'editar', ventasCotCambiarEstado: 'editar',
       ventasPortafolioGuardar: 'editar', ventasPortafolioEliminar: 'editar', ventasPortafolioImportar: 'editar', ventasPortafolioCargarFO005: 'editar', ventasFinalizarPostventa: 'editar' }[fn];
     if (accionPerm && typeof exigirPermiso === 'function') exigirPermiso(usuario, 'ven', accionPerm);
