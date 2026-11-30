@@ -63,7 +63,7 @@ var VENTAS_CFG = {
     'Temperatura de contacto': 8,
     'Temperatura y humedad relativa': 8,
     'Instrumentos de pesaje de funcionamiento no automático': 8,
-    'Presión relativa': 8,
+    'Presión': 8,
     'Equipos biomédicos': 8,
     'Otra': 8
   },
@@ -211,7 +211,9 @@ var VENTAS_HOJAS = {
     nombre: 'VENTAS_COTIZACIONES',
     columnas: ['NUMERO', 'FECHA', 'CLIENTE_NIT', 'CLIENTE', 'DIRECCION', 'CIUDAD', 'CONTACTO', 'TELEFONO', 'CORREO',
       'CORREO_CERTIFICADO', 'REFERENCIA', 'ITEMS_JSON', 'SUBTOTAL', 'IVA', 'TOTAL', 'OBSERVACIONES', 'ESTADO', 'MOTIVO_ESTADO',
-      'ID_SOLICITUD', 'URL_PDF', 'CREADO_POR', 'F_CREACION', 'ACTUALIZADO_POR', 'F_ACTUALIZACION']
+      'ID_SOLICITUD', 'URL_PDF', 'CREADO_POR', 'F_CREACION', 'ACTUALIZADO_POR', 'F_ACTUALIZACION',
+      // Condiciones generales de esta cotización (texto editable; vacío = las del GCV-FO-003 V3)
+      'CONDICIONES']
   },
   // GCV-FO-004 V2: campos del formato de solicitud de calibración registrados en la «Nueva solicitud»
   FO004: {
@@ -545,8 +547,10 @@ function ventasHabilesEntre_(desde, hasta) {
 
 function ventasPlazoMagnitud_(magnitud, tipoServicio) {
   if (String(tipoServicio).toLowerCase().indexOf('tercer') > -1) return VENTAS_CFG.PLAZO_TERCERIZADO;
-  return VENTAS_CFG.MAGNITUDES[magnitud] || 8;
+  return VENTAS_CFG.MAGNITUDES[ventasMagnitudCanon_(magnitud)] || 8;
 }
+// La magnitud «Presión relativa» de los registros anteriores ahora se llama «Presión»
+function ventasMagnitudCanon_(m) { return /^presi[oó]n relativa$/i.test(String(m || '').trim()) ? 'Presión' : m; }
 
 /* ===================================== SEMÁFORO ===================================== */
 
@@ -1705,17 +1709,11 @@ function ventasGuardarConformidad_(id, c) {
 
 /** Regla binaria simple: se requiere U ≤ 1/3 EMP. Valida equipo por equipo cuando hay datos numéricos. */
 function ventasValidarConformidad_(id, regla, adv) {
-  if (regla.indexOf('simple') === -1) return 'No requiere validación U/EMP';
-  adv.push('Regla de aceptación simple: se requiere que la incertidumbre expandida U sea ≤ 1/3 del EMP.');
-  var equipos = ventasFiltrar_('EQUIPOS', 'ID_SOLICITUD', id), incumple = [], sinDatos = 0;
-  equipos.forEach(function (e) {
-    var u = ventasNum_(e.INCERTIDUMBRE), emp = ventasNum_(e.EMP);
-    if (!u || !emp) { sinDatos++; return; }
-    if (u > emp / 3) incumple.push('Ítem ' + e.ITEM + ' (' + e.EQUIPO + '): U=' + u + ' > EMP/3=' + Math.round(emp / 3 * 10000) / 10000);
-  });
-  if (incumple.length) { adv.push('NO CUMPLE U ≤ EMP/3 → ' + incumple.join('; ') + '. Proponga regla con zona de seguridad.'); return 'NO CUMPLE'; }
-  if (sinDatos) { adv.push(sinDatos + ' equipo(s) sin U o EMP numéricos: verificar manualmente.'); return 'PENDIENTE VERIFICAR'; }
-  return 'CUMPLE';
+  // GCV-FO-003 «De calibración equipos»: por defecto ILAC G8:09 2019, |Error| ≤ EMP.
+  // 2.1 Aceptación simple: la incertidumbre no se tiene en cuenta (riesgo hasta 50 %). 2.2 Zona de seguridad: W = U (riesgo ≤ 2,5 %).
+  if (/simple/i.test(regla)) { adv.push('Binaria de aceptación simple: la incertidumbre no se tiene en cuenta para la declaración de conformidad (riesgo hasta 50 %).'); return 'N/A (aceptación simple)'; }
+  if (/zona/i.test(regla)) { adv.push('Binaria con zona de seguridad: W = U (incertidumbre expandida al 95 %) marca los nuevos límites de aceptación (riesgo ≤ 2,5 %).'); return 'N/A (zona de seguridad)'; }
+  return 'No requiere validación U/EMP';
 }
 
 /* ===================================== CAMBIO DE ESTADO ============================= */
@@ -2428,7 +2426,7 @@ function ventasMagnitudImportada_(m) {
   if (exacta) return exacta;
   if (/humedad|higrom|higrog|termohigr|datalog|condiciones ambientales/.test(t)) return 'Temperatura y humedad relativa';
   if (/temperatura|termometr|termocupla|pt100|rtd|contacto|punzon|infrarroj/.test(t)) return 'Temperatura de contacto';
-  if (/presion|manometr|vacuometr|manovacuometr|esfigmo|tensiometr/.test(t)) return 'Presión relativa';
+  if (/presion|manometr|vacuometr|manovacuometr|esfigmo|tensiometr/.test(t)) return 'Presión';
   if (/masa|pesaje|balanza|bascula|pesa\b|ipfna/.test(t)) return 'Instrumentos de pesaje de funcionamiento no automático';
   if (t) return 'Equipos biomédicos';
   return '';
@@ -2728,13 +2726,13 @@ var VENTAS_ALCANCE = [
   { magnitud: 'Temperatura de contacto', lugares: ['Laboratorio'], intervalo: '-30 °C ≤ t ≤ 125 °C', instrumentos: 'Termómetros digitales y analógicos con sensor termopar, termistor o RTD' },
   { magnitud: 'Temperatura y humedad relativa', lugares: ['Laboratorio'], intervalo: '10 °C a 40 °C · 10 %HR a 90 %HR', instrumentos: 'Termohigrómetros, termohigrógrafos, higrómetros, dataloggers y termómetros de condiciones ambientales' },
   { magnitud: 'Instrumentos de pesaje de funcionamiento no automático', lugares: ['Laboratorio', 'Sitio'], intervalo: '0 kg < m ≤ 200 kg', instrumentos: 'Instrumentos de pesaje de funcionamiento no automático' },
-  { magnitud: 'Presión relativa', lugares: ['Laboratorio', 'Sitio'], intervalo: '-69 kPa a 34 473,79 kPa', instrumentos: 'Esfigmomanómetros, vacuómetros, manovacuómetros y manómetros' }
+  { magnitud: 'Presión', lugares: ['Laboratorio', 'Sitio'], intervalo: '-69 kPa a 34 473,79 kPa', instrumentos: 'Esfigmomanómetros, vacuómetros, manovacuómetros y manómetros' }
 ];
 // Sugiere si los equipos están dentro del alcance (magnitud declarada y lugar permitido). La decisión final es del usuario.
 function ventasSugerirAlcance_(equipos, lugar) {
   var sitio = lugar === 'En sitio';
   var det = (equipos || []).map(function (e) {
-    var a = VENTAS_ALCANCE.filter(function (x) { return x.magnitud === e.MAGNITUD; })[0];
+    var a = VENTAS_ALCANCE.filter(function (x) { return x.magnitud === ventasMagnitudCanon_(e.MAGNITUD); })[0];
     var ok = !!a && (!sitio || a.lugares.indexOf('Sitio') !== -1);
     return { EQUIPO: e.EQUIPO, MAGNITUD: e.MAGNITUD, DENTRO: ok,
       MOTIVO: !e.MAGNITUD ? 'sin magnitud' : !a ? 'la magnitud no está en el MT-FO-006' : (!ok ? 'esta magnitud no se calibra en sitio' : a.intervalo) };
@@ -3099,10 +3097,10 @@ var VENTAS_COT_FIRMA = { nombre: 'Germán Camilo Dániel Puello', cargo: 'Gerent
 var VENTAS_PORTAFOLIO_FO005 = [
   ["SERVICIO DE CALIBRACIÓN PARA TERMOHIGROMETROS DIGITALES\nLa calibración se realiza en tres puntos de temperatura 16 °C, 23°C y 30°C a menos que el cliente solicite unos diferente\nLa calibración se realiza en tres puntos de humedad 30% HR, 50%HR y 70%HR a menos que el cliente solicite unos diferente\nMétodo: CEM TH-007\nLa calibración se realiza por método de comparación directa\nAplica para equipos de exactitud 0.001 °C y 0.01% HR o peor\nAlcance del laboratorio de 10 °C a 40 °C y 10%HR a 90% HR", 49900, 19.0, "Temperatura y humedad relativa", "Propio"],
   ["SERVICIO DE CALIBRACIÓN PARA TERMÓMETROS\nLa calibración se realiza en tres puntos de temperatura 2 °C, 5 °C y 8 °C a menos que el cliente solicite unos diferente\nMétodo: Nordtest VVS 103\nLa calibración se realiza por método de comparación directa\nAplica para equipos de exactitud 0.001 °C o peor\nAlcance del laboratorio de -30 °C a 125 °C", 44900, 19.0, "Temperatura de contacto", "Propio"],
-  ["SERVICIO DE CALIBRACIÓN PARA MEDIDORES DE PRESIÓN POSITIVA 0 A 5000 PSI\nLa calibración se realiza en 5, 9 o  hasta 11 puntos: 0, 10, 20, 30, 40, 50, 60, 70, 80, 90 y 100% del rango de presión a calibrar (dependiendo de la clase del equipo)\nMétodo: DKD-R6-1\nLa calibración se realiza por método de comparación directa\nAplica para equipos de clase A, B o C.\n*Equipos clase A deberán ser de una relación 3 veces peor que el equipo patrón de IMCOLMETRIC (>0.05% FS).", 55900, 19.0, "Presión relativa", "Propio"],
-  ["SERVICIO DE CALIBRACIÓN PARA MEDIDORES DE PRESIÓN NEGATIVA -10 A 0 PSI\nLa calibración se realiza en 5, 9 o  hasta 11 puntos: 0, 10, 20, 30, 40, 50, 60, 70, 80, 90 y 100% del rango de presión a calibrar\nMétodo: DKD-R6-1\nLa calibración se realiza por método de comparación directa\nAplica para equipos de clase A, B o C.\n*Equipos clase A deberán ser de una relación 3 veces peor que el equipo patrón de IMCOLMETRIC (>0.1% FS) .", 55900, 19.0, "Presión relativa", "Propio"],
-  ["SERVICIO DE CALIBRACIÓN PARA ESFIGNOMÁNOMETROS DE BOURDON HASTA 300 mmHg\nLa calibración se realiza en 7 puntos: 0, 50, 100, 150, 200, 250 y 300 mmHg\nMétodo: OIML R-148\nLa calibración se realiza por método de comparación directa", 50420, 19.0, "Presión relativa", "Propio"],
-  ["SERVICIO DE CALIBRACIÓN PARA ESFIGNOMÁNOMETROS DIGITALES HASTA 300 mmHg\nLa calibración se realiza en 7 puntos: 0, 50, 100, 150, 200, 250 y 300 mmHg\nMétodo: OIML R-149\nLa calibración se realiza por método de comparación directa", 50420, 19.0, "Presión relativa", "Propio"],
+  ["SERVICIO DE CALIBRACIÓN PARA MEDIDORES DE PRESIÓN POSITIVA 0 A 5000 PSI\nLa calibración se realiza en 5, 9 o  hasta 11 puntos: 0, 10, 20, 30, 40, 50, 60, 70, 80, 90 y 100% del rango de presión a calibrar (dependiendo de la clase del equipo)\nMétodo: DKD-R6-1\nLa calibración se realiza por método de comparación directa\nAplica para equipos de clase A, B o C.\n*Equipos clase A deberán ser de una relación 3 veces peor que el equipo patrón de IMCOLMETRIC (>0.05% FS).", 55900, 19.0, "Presión", "Propio"],
+  ["SERVICIO DE CALIBRACIÓN PARA MEDIDORES DE PRESIÓN NEGATIVA -10 A 0 PSI\nLa calibración se realiza en 5, 9 o  hasta 11 puntos: 0, 10, 20, 30, 40, 50, 60, 70, 80, 90 y 100% del rango de presión a calibrar\nMétodo: DKD-R6-1\nLa calibración se realiza por método de comparación directa\nAplica para equipos de clase A, B o C.\n*Equipos clase A deberán ser de una relación 3 veces peor que el equipo patrón de IMCOLMETRIC (>0.1% FS) .", 55900, 19.0, "Presión", "Propio"],
+  ["SERVICIO DE CALIBRACIÓN PARA ESFIGNOMÁNOMETROS DE BOURDON HASTA 300 mmHg\nLa calibración se realiza en 7 puntos: 0, 50, 100, 150, 200, 250 y 300 mmHg\nMétodo: OIML R-148\nLa calibración se realiza por método de comparación directa", 50420, 19.0, "Presión", "Propio"],
+  ["SERVICIO DE CALIBRACIÓN PARA ESFIGNOMÁNOMETROS DIGITALES HASTA 300 mmHg\nLa calibración se realiza en 7 puntos: 0, 50, 100, 150, 200, 250 y 300 mmHg\nMétodo: OIML R-149\nLa calibración se realiza por método de comparación directa", 50420, 19.0, "Presión", "Propio"],
   ["SERVICIO DE CALIBRACIÓN PARA INSTRUMENTOS DE PESAJE NO AUTOMÁTICO DE 0 A 200 kg\nLa calibración en 11 puntos: 0, 10, 20, 30, 40, 50, 60, 70, 80, 90 y 100% del rango de peso a calibrar\nMétodo: Guía SIM  mwg7/cg-01\nLa calibración se realiza por método de comparación directa\nAlcance del laboratorio de 0 a 200 kg", 56000, 19.0, "Instrumentos de pesaje de funcionamiento no automático", "Propio"],
   ["SERVICIO DE VALIDACIÓN DE AUTOCLAVES DE 0-12 LITROS\nCalibración con datalogger de presión y temperatura.\nMétodo: Proceso interno", 179900, 19.0, "Otra", "Propio"],
   ["SERVICIO DE CALIBRACIÓN PARA HOLTERS DE PRESIÓN (MAPA)\nLa calibración se realiza en 4 puntos de presión (NIBP): 70/40, 80/50, 120/80, 190/120 (si aplican)\nMétodo: Proceso interno", 79900, 19.0, "Equipos biomédicos", "Propio"],
@@ -3143,7 +3141,7 @@ var VENTAS_COT_CONDICIONES = [
     "*Temperatura de contacto: 8 días hábiles",
     "*Temperatura y humedad relativa: 8 días hábiles",
     "*Instrumentos de pesaje de funcionamiento no automático: 8 días hábiles",
-    "*Presión relativa: 8 días hábiles",
+    "*Presión: 8 días hábiles",
     "*Equipos biomédicos: 8 días hábiles",
     "*Servicios tercerizados: 15 días hábiles",
     "5. Los días hábiles cuenta a partir del día siguiente a la llegada del equipo a nuestras instalaciones.",
@@ -3200,7 +3198,7 @@ function ventasCotPublica_(c) {
   return { numero: String(c.NUMERO), fecha: ventasFmt_(c.FECHA), nit: String(c.CLIENTE_NIT || ''), cliente: c.CLIENTE || '', direccion: c.DIRECCION || '',
     ciudad: c.CIUDAD || '', contacto: c.CONTACTO || '', telefono: String(c.TELEFONO || ''), correo: c.CORREO || '', correoCertificado: c.CORREO_CERTIFICADO || '',
     referencia: c.REFERENCIA || '', items: items, subtotal: ventasNum_(c.SUBTOTAL), iva: ventasNum_(c.IVA), total: ventasNum_(c.TOTAL),
-    observaciones: c.OBSERVACIONES || '', estado: c.ESTADO || 'Emitida', motivo: c.MOTIVO_ESTADO || '', idSolicitud: c.ID_SOLICITUD || '', urlPdf: c.URL_PDF || '',
+    observaciones: c.OBSERVACIONES || '', condiciones: c.CONDICIONES || '', estado: c.ESTADO || 'Emitida', motivo: c.MOTIVO_ESTADO || '', idSolicitud: c.ID_SOLICITUD || '', urlPdf: c.URL_PDF || '',
     creadoPor: c.CREADO_POR || '', actualizadoPor: c.ACTUALIZADO_POR || '' };
 }
 function ventasPortafolio_() {
@@ -3235,6 +3233,13 @@ function ventasCotItems_(items) {
       CANTIDAD: cant, VALOR_UNITARIO: vu, IVA_PCT: pct, SUBTOTAL: sub, IVA: iva, TOTAL: ventasCotRed_(sub + iva) };
   }).filter(function (it) { return it.DESCRIPCION; });
 }
+// «2026-94», «2026-00094» o «Cotización No. 2026-0094» → la cotización 2026-0094 del módulo (si existe)
+function ventasCotNum_(t) { var m = String(t || '').match(/(\d{4})\s*-\s*0*(\d+)/); return m ? m[1] + '-' + ('000' + m[2]).slice(-4) : String(t || '').trim(); }
+function ventasCotBuscarNum_(t) {
+  if (!String(t || '').trim()) return null;
+  var k = ventasCotNum_(t);
+  return ventasLeer_('COTIZACIONES').filter(function (c) { return String(c.NUMERO) === String(t).trim() || ventasCotNum_(c.NUMERO) === k; })[0] || null;
+}
 function ventasCorreoOk_(c) { return !c || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(c).trim()); }
 
 // Carga en VENTAS_SERVICIOS los servicios del GCV-FO-005 que falten (compara la primera línea de la descripción).
@@ -3266,6 +3271,7 @@ function ventasPortafolioCargarFO005() { seguridadRPC_();
 function ventasCotDatos() { seguridadRPC_();
   return ventasRespuesta_(function () {
     if (!ventasLeer_('SERVICIOS').length) ventasConLock_(function () { ventasSembrarPortafolio_(false); });   // primera vez: portafolio GCV-FO-005
+    ventasLeer_('SERVICIOS').forEach(function (x) { if (ventasMagnitudCanon_(x.MAGNITUD) !== x.MAGNITUD) ventasActualizarFila_('SERVICIOS', x._fila, { MAGNITUD: 'Presión' }); });
     var lista = ventasLeer_('COTIZACIONES');
     return { cotizaciones: lista.map(ventasCotPublica_).reverse(), portafolio: ventasPortafolio_(), siguiente: ventasCotSiguiente_(lista),
       condiciones: VENTAS_COT_CONDICIONES, formato: VENTAS_COT_FORMATO, firma: VENTAS_COT_FIRMA, intro: VENTAS_COT_INTRO, estados: VENTAS_COT_ESTADOS,
@@ -3281,6 +3287,7 @@ function ventasCotGuardar(d) { seguridadRPC_();
       var items = ventasCotItems_(d.items);
       if (!items.length) throw new Error('Agregue al menos un servicio a la cotización.');
       if (!ventasCorreoOk_(d.correoCertificado)) throw new Error('El correo de emisión del certificado no es válido.');
+      ventasAsegurarColumnas_('COTIZACIONES');
       var lista = ventasLeer_('COTIZACIONES'), actual = d.numero ? lista.filter(function (c) { return String(c.NUMERO) === String(d.numero); })[0] : null;
       if (d.numero && !actual) throw new Error('No existe la cotización ' + d.numero + '.');
       if (actual && (actual.ID_SOLICITUD || actual.ESTADO === 'Anulada')) throw new Error('La cotización ' + actual.NUMERO + ' ya está ' + (actual.ID_SOLICITUD ? 'unida a la solicitud ' + actual.ID_SOLICITUD : 'anulada') + ' y no se puede modificar.');
@@ -3289,6 +3296,7 @@ function ventasCotGuardar(d) { seguridadRPC_();
       var reg = { FECHA: ventasFecha_(d.fecha) || ventasAhora_(), CLIENTE_NIT: t(d.nit), CLIENTE: t(d.cliente), DIRECCION: t(d.direccion), CIUDAD: t(d.ciudad),
         CONTACTO: t(d.contacto), TELEFONO: t(d.telefono), CORREO: t(d.correo), CORREO_CERTIFICADO: t(d.correoCertificado), REFERENCIA: t(d.referencia),
         ITEMS_JSON: JSON.stringify(items), SUBTOTAL: ventasCotRed_(sub), IVA: ventasCotRed_(iva), TOTAL: ventasCotRed_(sub + iva), OBSERVACIONES: t(d.observaciones),
+        CONDICIONES: String(d.condiciones || '').trim(),
         ACTUALIZADO_POR: ventasUsuario_(), F_ACTUALIZACION: ventasAhora_() };
       if (actual) { reg.NUMERO = String(actual.NUMERO); ventasActualizarFila_('COTIZACIONES', actual._fila, reg); }
       else {
@@ -3297,7 +3305,8 @@ function ventasCotGuardar(d) { seguridadRPC_();
         ventasInsertar_('COTIZACIONES', reg);
       }
       // El cliente queda registrado (o completado) en Ventas con su correo de emisión de certificados
-      try { ventasUpsertCliente_({ NIT: reg.CLIENTE_NIT, NOMBRE: reg.CLIENTE, CONTACTO: reg.CONTACTO, TELEFONO: reg.TELEFONO, CORREO: reg.CORREO,
+      // El «Correo» de la cotización es el de facturación del cliente
+      try { ventasUpsertCliente_({ NIT: reg.CLIENTE_NIT, NOMBRE: reg.CLIENTE, CONTACTO: reg.CONTACTO, TELEFONO: reg.TELEFONO, CORREO_FACTURACION: reg.CORREO,
         DIRECCION: reg.DIRECCION, CIUDAD: reg.CIUDAD, CORREO_CERTIFICADO: reg.CORREO_CERTIFICADO, CONFIRMAR_NUEVO: true }); } catch (e) { Logger.log('Cliente no actualizado: ' + e.message); }
       return ventasCotPublica_(ventasBuscar_('COTIZACIONES', 'NUMERO', reg.NUMERO));
     });
@@ -3398,7 +3407,8 @@ function ventasPortafolioImportar(items) { seguridadRPC_();
  * (una fila por solicitud). Con el N° de cotización la solicitud se une a la cotización del módulo y,
  * si aún no tiene OT, se le asigna el consecutivo de la SC (la OT llevará el mismo número).
  */
-var VENTAS_FO004_REGLAS = ['Aceptación Simple', 'ILAC G8', 'Sigma 3', 'Sigma 6'];
+// Las mismas de la cotización GCV-FO-003 V3 («De calibración equipos» 2.1 y 2.2)
+var VENTAS_FO004_REGLAS = ['Binaria de aceptación simple (riesgo hasta 50%)', 'Binaria con zona de seguridad (riesgo ≤ 2,5%, W = U)'];
 // Regla del formato → regla con que Ventas valida la conformidad (5.7.1)
 var VENTAS_FO004_REGLA_VENTAS = { 'Aceptación Simple': 'Binaria de aceptación simple (riesgo hasta 50%)', 'ILAC G8': 'Binaria con zona de seguridad (riesgo ≤ 2,5%, W = U)' };
 function ventasGuardarFO004_(id, f, conContrato) {
@@ -3406,9 +3416,11 @@ function ventasGuardarFO004_(id, f, conContrato) {
   if (!s) return {};
   ventasAsegurarColumnas_('SOLICITUDES');
   var res = {}, numero = String(f.NUM_COTIZACION || '').trim(), cambios = {};
+  var cotN = ventasCotBuscarNum_(numero);
   if (f.CORREO_CERTIFICADO) cambios.CORREO_CERTIFICADO = f.CORREO_CERTIFICADO;
   if (numero) {
-    var c = ventasBuscar_('COTIZACIONES', 'NUMERO', numero);
+    var c = cotN;
+    if (c) numero = String(c.NUMERO);
     if (c && !c.ID_SOLICITUD && ventasClienteCoincide_(c.CLIENTE_NIT, c.CLIENTE, s)) {
       cambios.NUM_COTIZACION_DOC = String(c.NUMERO); cambios.VALOR_COTIZACION = ventasNum_(c.TOTAL);
       if (c.URL_PDF) cambios.URL_COTIZACION = c.URL_PDF;

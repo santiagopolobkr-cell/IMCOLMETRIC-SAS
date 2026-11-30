@@ -211,6 +211,12 @@ function ventasVistaHtml_() {
     <div class="fo4-cab"><div><b>FORMATO DE SOLICITUD DE CALIBRACIÓN DE EQUIPOS</b><small>Los campos con * son obligatorios. Esta información garantiza que los certificados de calibración contengan los datos correctos.</small></div><div class="fo4-cod">GCV-FO-004<br>V2.03.2026</div></div>
     <div id="ns-desde-cot"></div>
     <div class="tarjeta">
+      <div class="grid g4">
+        <label class="campo col2"><span>El servicio solicitado ha sido tercerizado a Imcolmetric S.A.S.</span><select id="ns-terc"><option value="">-</option><option>SI</option><option>NO</option></select></label>
+        <p class="ayuda col2" style="margin:0;align-self:center">Responda primero: si otro laboratorio o empresa nos subcontrató el servicio, los certificados y la facturación pueden ser de un cliente distinto al usuario final.</p>
+      </div>
+    </div>
+    <div class="tarjeta">
       <h3>Información del formato</h3>
       <div class="grid g4">
         <label class="campo"><span>Número de consecutivo (asignado por el asesor comercial)</span><input id="ns-consec" readonly placeholder="Se asigna al registrar"></label>
@@ -223,10 +229,10 @@ function ventasVistaHtml_() {
     <div class="tarjeta">
       <h3>Información de la solicitud</h3>
       <div class="grid g4">
-        <label class="campo req" id="ns-cot-l"><span>Número de cotización</span><input id="ns-cot" list="dl-cots" placeholder="Ej.: 2026-0001" onchange="nsCotElegida()"></label>
-        <label class="campo col3"><span>Referencia / asunto</span><input id="ns-ref" placeholder="Ej.: Calibración de termohigrómetros sede norte"></label>
+        <label class="campo col2"><span>Escoger una cotización del sistema</span><select id="ns-cotsel" onchange="nsCotSel()"><option value="">— Escriba el número si no está en la lista —</option></select></label>
+        <label class="campo req" id="ns-cot-l"><span>Número de cotización</span><input id="ns-cot" placeholder="Ej.: 2026-0100, contrato u orden de servicio" onchange="nsCotElegida()"></label>
+        <label class="campo"><span>Referencia / asunto</span><input id="ns-ref" placeholder="Ej.: Calibración de termohigrómetros sede norte"></label>
       </div>
-      <datalist id="dl-cots"></datalist>
     </div>
     <div class="tarjeta">
       <h3>Información para generación de certificados</h3>
@@ -275,11 +281,6 @@ function ventasVistaHtml_() {
         <label class="campo req"><span>Fecha del cierre contable</span><input type="date" id="ns-faccierre"></label>
       </div>
       <p class="ayuda"><label style="display:inline-flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="ns-facigual" onchange="if(this.checked) nsFacturacion(true)"> Los datos de facturación son los mismos del cliente</label></p>
-    </div>
-    <div class="tarjeta">
-      <div class="grid g4">
-        <label class="campo col2"><span>El servicio solicitado ha sido tercerizado a Imcolmetric S.A.S.</span><select id="ns-terc"><option value="">-</option><option>SI</option><option>NO</option></select></label>
-      </div>
     </div>
     <div class="tarjeta">
       <h3>Equipos a calibrar</h3>
@@ -550,7 +551,7 @@ function eqFila(e){
   var h = '<tr data-extra="' + esc(JSON.stringify(extra)) + '">';
   EQ_COLS.forEach(function(c){
     var v = e[c[0]] === undefined ? '' : e[c[0]];
-    if (c[2] === 'sel') h += '<td><select data-k="' + c[0] + '" onchange="eqPlazo(this)">' + opciones(CAT.magnitudes, v, '-') + '</select></td>';
+    if (c[2] === 'sel') h += '<td><select data-k="' + c[0] + '" onchange="eqPlazo(this)">' + opciones(CAT.magnitudes, /^presi[oó]n relativa$/i.test(String(v)) ? 'Presión' : v, '-') + '</select></td>';
     else if (c[2] === 'tipo') h += '<td><select data-k="' + c[0] + '" onchange="eqPlazo(this)">' + opciones(['Propio','Tercerizado'], v || 'Propio') + '</select></td>';
     else if (c[2] === 'num') h += '<td><input type="number" step="any" data-k="' + c[0] + '" value="' + esc(c[0] === 'IVA_PCT' && v === '' ? CAT.config.iva : (c[0] === 'CANTIDAD' && v === '' ? 1 : v)) + '" style="width:80px" oninput="eqTotales(this)"></td>';
     else h += '<td><input data-k="' + c[0] + '" value="' + esc(v) + '" style="min-width:' + (c[0] === 'EQUIPO' ? 140 : 85) + 'px"></td>';
@@ -629,8 +630,9 @@ function confEditor(cont, c, reglas){
   var f = function(){
     var s = val(cont + '-sol'), r = val(cont + '-regla'), h = '';
     $(cont + '-norma').disabled = $(cont + '-regla').disabled = s !== 'SÍ';
-    if (s === 'SÍ' && r.toLowerCase().indexOf('simple') > -1) h = '<div class="aviso adv"><b>Regla binaria simple:</b> se requiere que la incertidumbre expandida U sea ≤ 1/3 del EMP. Verifique U y EMP con el laboratorio en la revisión de requisitos (5.2).</div>';
-    if (s === 'SÍ' && (r.indexOf('zona') > -1 || r === 'ILAC G8')) h = '<div class="aviso info">Zona de seguridad W = U (95%). Los límites de aceptación se reducen en W.</div>';
+    if (s === 'SÍ' && r.toLowerCase().indexOf('simple') > -1) h = '<div class="aviso info"><b>2.1 Declaración binaria de aceptación simple (riesgo hasta 50 %):</b> la incertidumbre no se tiene en cuenta para la declaración de conformidad; si el dato queda sobre el límite de aceptación, aproximadamente el 50 % de la incertidumbre podría estar fuera de especificaciones.</div>';
+    else if (s === 'SÍ' && r.indexOf('zona') > -1) h = '<div class="aviso info"><b>2.2 Declaración binaria con zona de seguridad (riesgo ≤ 2,5 %, W = U):</b> la zona de seguridad W, con el valor de la incertidumbre expandida al 95 %, marca los nuevos límites de aceptación.</div>';
+    if (s === 'SÍ') h += '<p class="ayuda">Por defecto se toman las especificaciones del fabricante, la norma o los requisitos del cliente y la conformidad se determina según ILAC G8:09 2019, con |Error| ≤ EMP (GCV-FO-003, «De calibración equipos»).</p>';
     if (c.ADVERTENCIAS) h += '<div class="aviso ' + (c.VALIDACION === 'NO CUMPLE' ? 'err' : 'adv') + '">Validación: <b>' + esc(c.VALIDACION) + '</b><br>' + esc(c.ADVERTENCIAS) + '</div>';
     $(cont + '-av').innerHTML = h;
   };
@@ -1285,7 +1287,7 @@ function limpiarNueva(){
   ['ns-ref','ns-nit','ns-nombre','ns-contacto','ns-tel','ns-correo','ns-ciudad','ns-dir','ns-correofac','ns-obs','ns-cot','ns-consec',
    'ns-entmisma','ns-entnombre','ns-entdir','ns-entciudad','ns-enttel','ns-correocert','ns-sitcontacto','ns-sitdir','ns-sittel','ns-sitcorreo',
    'ns-facnombre','ns-facnit','ns-factel','ns-faccierre','ns-terc'].forEach(function(i){ setv(i, ''); });
-  $('ns-facigual').checked = false; $('ns-desde-cot').innerHTML = '';
+  $('ns-facigual').checked = false; $('ns-desde-cot').innerHTML = ''; NS_COT_CANT = 0; pintarDatalistCots(); setv('ns-cotsel', '');
   $('ns-consec').placeholder = CAT.siguienteSC ? 'Se asigna al registrar · próximo ' + CAT.siguienteSC : 'Se asigna al registrar';
   setv('ns-fecha', hoyISO());
   $('ns-canal').innerHTML = opciones(CAT.canales, '', '-');
@@ -1310,9 +1312,11 @@ function modoNueva(){
   pintarContratosCliente();
 }
 // Entrega de certificados: «SI» = misma dirección de la calibración en sitio
+// «SI»: se entrega en la dirección de la calibración en sitio (campos bloqueados). «NO»: todos los datos de entrega son obligatorios.
 function nsEntrega(){
   var no = val('ns-entmisma') === 'NO', si = val('ns-entmisma') === 'SI';
-  ['ns-entnombre', 'ns-entdir', 'ns-entciudad', 'ns-enttel'].forEach(function(id){ $(id).disabled = si; $(id).closest('label').classList.toggle('req', no); });
+  ['ns-entnombre', 'ns-entdir', 'ns-entciudad', 'ns-enttel'].forEach(function(id){ $(id).disabled = si; if (si) setv(id, ''); $(id).closest('label').classList.toggle('req', no); });
+  $('ns-correocert').closest('label').classList.toggle('req', no);
 }
 // Facturación igual a los datos del cliente
 function nsFacturacion(forzar){
@@ -1335,7 +1339,7 @@ function cargarClienteNueva(c){
   if (c.DIRECCION && !val('ns-dir')) setv('ns-dir', c.DIRECCION);
   if (c.CORREO_CERTIFICADO && !val('ns-correocert')) setv('ns-correocert', c.CORREO_CERTIFICADO);
   if (c.CORREO_FACTURACION && !val('ns-correofac')) setv('ns-correofac', c.CORREO_FACTURACION);
-  if ($('ns-facigual').checked) nsFacturacion(true);
+  nsFacturacion($('ns-facigual').checked);   // facturación con los datos del cliente (se puede cambiar)
   NS_NUEVO_OK = '';
   pintarContratosCliente();
   var ks = contratosDe(c.NIT).filter(function(x){ return x.VIGENTE !== false; });
@@ -1432,6 +1436,9 @@ function guardarSolicitud(){
     if (!datos.contrato.NUMERO){ toast('Indique el número del contrato u orden de servicio.', 'err'); return; }
   }
   var faltan = nsFaltanFO004(fo4, datos.equipos, !!datos.contrato);
+  var cantEq = datos.equipos.reduce(function(a, e){ return a + (Number(e.CANTIDAD) || 1); }, 0);
+  if (!faltan.length && NS_COT_CANT && cqBuscarNum(fo4.NUM_COTIZACION) && cantEq !== NS_COT_CANT &&
+    !confirm('La cotización ' + fo4.NUM_COTIZACION + ' tiene ' + NS_COT_CANT + ' equipo(s) a calibrar y la solicitud tiene ' + cantEq + '. ¿Registrar de todas formas?')) return;
   if (faltan.length) { modal('Complete el GCV-FO-004', '<div class="aviso err">Faltan campos obligatorios del formato de solicitud de calibración:</div><ul style="margin:6px 0 0 18px">' + faltan.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>'); return; }
   verificarClienteNueva(function(){
     // El cliente pudo cambiar por el registrado
@@ -1916,7 +1923,9 @@ function generarEncuestas(){
    Primero se cotiza al cliente con los servicios del portafolio (precio e IVA), se genera el PDF con la hoja
    membrete y después, con «➡ Nueva solicitud», se registra la solicitud con los datos de la cotización. */
 var CQ = { d: null, tab: 'lista', f: { estado: '', texto: '' }, fp: { texto: '', activos: '' }, items: [], edit: '', lectura: false };
-function cqPrimera(t){ return String(t || '').split('\n')[0].trim(); }
+// Nombre del equipo a partir del servicio: «SERVICIO DE CALIBRACIÓN PARA TERMOHIGROMETROS DIGITALES» → «TERMOHIGROMETROS DIGITALES»
+function cqEquipoDe(t){ var l = cqPrimera(t), c = l.replace(/^(servicio\s+de\s+)?(calibraci[oó]n|validaci[oó]n|calificaci[oó]n)\s+(para|de|del)\s+/i, '').trim(); return c || l; }
+function cqPrimera(t){ return String(t || '').split(/\r\n|\r|\n/)[0].trim(); }
 function cqMoneda(n){ n = Number(n) || 0; return '$ ' + n.toLocaleString('es-CO', { maximumFractionDigits: 2 }); }
 function cqNorm(t){ return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
 function cqFechaLetras(f){
@@ -1991,7 +2000,7 @@ function cqFormulario(numero){
   var ro = lectura ? ' disabled' : '';
   var f = function(id, l, val0, cls, req, extra){ return '<label class="campo' + (req ? ' req' : '') + (cls ? ' ' + cls : '') + '"><span>' + l + '</span><input id="cq-' + id + '" value="' + esc(val0 || '') + '"' + ro + (extra || '') + '></label>'; };
   var port = (d.portafolio || []).filter(function(s){ return s.ACTIVO !== 'NO'; });
-  var cond = (d.condiciones || []).map(function(s){ return '<b>' + esc(s.titulo) + '</b>' + s.items.map(function(i){ return '<div>' + esc(i) + '</div>'; }).join(''); }).join('');
+  var cond = (v.condiciones && String(v.condiciones).trim()) ? String(v.condiciones) : cqCondTexto(d.condiciones);
   $('cq-cont').innerHTML =
     '<div class="fo4-cab"><div><b>FORMATO DE COTIZACIONES</b><small>' + (x ? 'Cotización No. ' + esc(x.numero) + ' · Registrada por ' + esc(x.creadoPor || '—') : 'Nueva cotización · el N° (' + esc(d.siguiente) + ') se confirma al guardar') + '</small></div><div class="fo4-cod">' + esc(d.formato.codigo) + '<br>' + esc(d.formato.version) + '</div></div>' +
     (lectura ? '<div class="aviso adv">Esta cotización está ' + (x.idSolicitud ? 'unida a la solicitud <b>' + esc(x.idSolicitud) + '</b>' : 'anulada') + ': solo se puede consultar y descargar en PDF.</div>' : '') +
@@ -2002,7 +2011,7 @@ function cqFormulario(numero){
     '<div class="tarjeta"><h3>Cliente</h3><div class="grid g4">' +
       f('nit', 'Nit', v.nit, '', 1, ' list="dl-clientes" placeholder="Escriba para buscar" onchange="cqClienteElegido()"') + f('cliente', 'Nombre del cliente', v.cliente, 'col3', 1) +
       f('dir', 'Dirección', v.direccion, 'col2') + f('ciudad', 'Ciudad', v.ciudad) + f('contacto', 'Contacto (atención)', v.contacto) +
-      f('tel', 'Teléfono / WhatsApp', v.telefono) + f('correo', 'Correo', v.correo, '', 0, ' type="email"') +
+      f('tel', 'Teléfono / WhatsApp', v.telefono) + f('correo', 'Correo de facturación', v.correo, '', 0, ' type="email"') +
       f('correocert', 'Correo de Emisión de Certificado', v.correoCertificado, 'col2', 0, ' type="email" placeholder="Correo al que se envían los certificados"') + '</div></div>' +
     '<div class="tarjeta"><h3>Servicios cotizados (desde el Portafolio GCV-FO-005)</h3>' +
       (lectura ? '' : (port.length ? '<div class="acciones" style="margin-bottom:8px"><input id="cq-busca" list="cq-dlserv" style="flex:1;min-width:260px" placeholder="Busque el servicio del portafolio (código, magnitud o descripción)…" onkeydown="if(event.key===\'Enter\'){event.preventDefault();cqAgregarServicio();}">' +
@@ -2011,17 +2020,33 @@ function cqFormulario(numero){
         : '<div class="aviso adv">El portafolio GCV-FO-005 está vacío. ' + (d.puedePortafolio ? 'Agregue los servicios y precios en la pestaña «📚 Portafolio»' : 'Pida a la Gerencia que cargue los servicios y precios') + '; mientras tanto puede usar un ítem libre. <button class="btn mini sec" onclick="cqAgregarItem({})">+ Ítem libre</button></div>')) +
       '<div class="tabla-cont"><table class="eq-tabla cq-items"><thead><tr><th>DESCRIPCIÓN</th><th>MARCA</th><th>REFERENCIA O MODELO</th><th>CANTIDAD</th><th class="num">VALOR UNITARIO</th><th class="num">VALOR SUBTOTAL</th><th>IVA %</th><th class="num">IVA</th><th class="num">TOTAL IVA INCLUIDO</th>' + (lectura ? '' : '<th></th>') + '</tr></thead>' +
       '<tbody id="cq-items"></tbody><tfoot><tr><td colspan="5" class="num"><b>TOTALES</b></td><td class="num" id="cq-tsub"></td><td></td><td class="num" id="cq-tiva"></td><td class="num" id="cq-ttot"></td>' + (lectura ? '' : '<td></td>') + '</tr></tfoot></table></div></div>' +
-    '<div class="tarjeta"><h3>Condiciones generales (se imprimen completas en el PDF)</h3><div class="cq-cond">' + cond + '</div></div>' +
+    '<div class="tarjeta"><h3>Condiciones generales (se imprimen completas en el PDF)</h3>' +
+      '<p class="ayuda">Puede ajustarlas para esta cotización. Los títulos de sección van en mayúscula y terminan en «:» (COMERCIALES:, DEL LABORATORIO:…).' +
+      (lectura ? '' : ' <a href="#" onclick="if(confirm(\'¿Volver a las condiciones del formato GCV-FO-003?\')) setv(\'cq-cond\', cqCondTexto(CQ.d.condiciones));return false">Restablecer las del formato</a>') + '</p>' +
+      '<textarea id="cq-cond" rows="16" style="width:100%;font-size:12px;line-height:1.45"' + ro + '>' + esc(cond) + '</textarea></div>' +
     '<div class="tarjeta"><label class="campo"><span>Observaciones</span><textarea id="cq-obs"' + ro + '>' + esc(v.observaciones || '') + '</textarea></label>' +
       '<p class="ayuda">Cordialmente,<br><b>' + esc(d.firma.nombre) + '</b><br>' + esc(d.firma.cargo) + '<br>' + esc(d.firma.contacto) + '</p>' +
       '<div class="acciones" style="margin-top:10px">' + (lectura ? '' : '<button class="btn ok" id="cq-guardar" onclick="cqGuardar()">Guardar y generar PDF</button>') +
       (x ? '<button class="btn sec" onclick="cqPdf(\'' + esc(x.numero) + '\')">📄 PDF</button>' : '') + '<button class="btn sec" onclick="cqTab(\'lista\')">' + (lectura ? '← Volver' : 'Cancelar') + '</button></div></div>';
   cqPintarItems();
 }
+// Condiciones del formato como texto: un título por sección y una línea por condición
+function cqCondTexto(secs){ return (secs || []).map(function(s){ return s.titulo + '\n' + s.items.join('\n'); }).join('\n\n'); }
+function cqCondSecciones(t){
+  var out = [], act = null;
+  String(t || '').split(/\r?\n/).forEach(function(l){
+    l = l.trim(); if (!l) return;
+    if (/^[A-ZÁÉÍÓÚÑÜ0-9 .,()\/-]+:$/.test(l) && /[A-ZÁÉÍÓÚÑ]{3}/.test(l)) { act = { titulo: l, items: [] }; out.push(act); }
+    else { if (!act) { act = { titulo: '', items: [] }; out.push(act); } act.items.push(l); }
+  });
+  return out;
+}
 function cqClienteElegido(){
   var c = (CAT.clientes || []).filter(function(x){ return claveNit(x.NIT) === claveNit(val('cq-nit')); })[0]; if (!c) return;
   var pon = function(id, v){ if (v) setv('cq-' + id, v); };
-  pon('cliente', c.NOMBRE); pon('dir', c.DIRECCION); pon('ciudad', c.CIUDAD); pon('contacto', c.CONTACTO); pon('tel', c.TELEFONO); pon('correo', c.CORREO); pon('correocert', c.CORREO_CERTIFICADO);
+  pon('cliente', c.NOMBRE); pon('dir', c.DIRECCION); pon('ciudad', c.CIUDAD); pon('contacto', c.CONTACTO); pon('tel', c.TELEFONO);
+  // Por defecto el correo de facturación del cliente; el de emisión de certificados queda para escribirlo
+  pon('correo', c.CORREO_FACTURACION || c.CORREO);
 }
 function cqCalc(i){
   var c = Number(i.CANTIDAD) || 0, v = Number(i.VALOR_UNITARIO) || 0, p = i.IVA_PCT === '' || i.IVA_PCT == null ? CAT.config.iva : Number(i.IVA_PCT) || 0;
@@ -2056,7 +2081,8 @@ function cqAgregarItem(i){ CQ.items.push(Object.assign({ DESCRIPCION: '', MARCA:
 function cqAgregarServicio(){
   var t = val('cq-busca'); if (!t) return;
   var p = (CQ.d.portafolio || []).filter(function(s){ return s.ACTIVO !== 'NO'; });
-  var s = p.filter(function(x){ return t === x.CODIGO + ' · ' + cqPrimera(x.DESCRIPCION) || t.toUpperCase() === String(x.CODIGO).toUpperCase(); })[0];
+  var cod = (t.match(/^\s*([A-Z]+-\d+)\b/i) || [])[1];
+  var s = p.filter(function(x){ return (cod && String(x.CODIGO).toUpperCase() === cod.toUpperCase()) || t === x.CODIGO + ' · ' + cqPrimera(x.DESCRIPCION) || t.toUpperCase() === String(x.CODIGO).toUpperCase(); })[0];
   if (!s) { var nt = cqNorm(t), m = p.filter(function(x){ return cqNorm(x.CODIGO + ' ' + x.MAGNITUD + ' ' + x.DESCRIPCION).indexOf(nt) !== -1; }); if (m.length === 1) s = m[0]; }
   if (!s) { toast('Elija un servicio de la lista del portafolio.', 'err'); return; }
   cqAgregarItem({ CODIGO: s.CODIGO, DESCRIPCION: s.DESCRIPCION, MAGNITUD: s.MAGNITUD, TIPO_SERVICIO: s.TIPO_SERVICIO, VALOR_UNITARIO: s.VALOR, IVA_PCT: s.IVA_PCT });
@@ -2065,6 +2091,7 @@ function cqAgregarServicio(){
 function cqGuardar(){
   var d = { numero: CQ.edit, fecha: val('cq-fecha'), referencia: val('cq-ref'), nit: val('cq-nit'), cliente: val('cq-cliente'), direccion: val('cq-dir'), ciudad: val('cq-ciudad'),
     contacto: val('cq-contacto'), telefono: val('cq-tel'), correo: val('cq-correo'), correoCertificado: val('cq-correocert'), observaciones: val('cq-obs'),
+    condiciones: val('cq-cond') === cqCondTexto(CQ.d.condiciones).trim() ? '' : val('cq-cond'),
     items: CQ.items.map(function(i){ return { CODIGO: i.CODIGO || '', DESCRIPCION: i.DESCRIPCION, MAGNITUD: i.MAGNITUD || '', TIPO_SERVICIO: i.TIPO_SERVICIO || 'Propio', MARCA: i.MARCA || '', MODELO: i.MODELO || '', CANTIDAD: i.CANTIDAD, VALOR_UNITARIO: i.VALOR_UNITARIO, IVA_PCT: i.IVA_PCT }; }) };
   if (!d.fecha || !d.nit || !d.cliente) { toast('Complete la fecha, el NIT y el nombre del cliente.', 'err'); return; }
   if (!d.items.filter(function(i){ return String(i.DESCRIPCION || '').trim(); }).length) { toast('Agregue al menos un servicio a la cotización.', 'err'); return; }
@@ -2087,8 +2114,8 @@ function cqPdfDoc(P, x){
   var filas = (x.items || []).map(function(i){ cqCalc(i); return [desc(i.DESCRIPCION), cel(i.MARCA), cel(i.MODELO), cel(i.CANTIDAD, { alignment: 'center' }), num(i.VALOR_UNITARIO), num(i.SUBTOTAL), num(i.IVA), num(i.TOTAL)]; });
   filas.push([tot(cel('TOTALES', { bold: true, colSpan: 5, alignment: 'right' })), {}, {}, {}, {}, tot(num(x.subtotal)), tot(num(x.iva)), tot(cel(cqMoneda(x.total), { alignment: 'right', bold: true }))]);
   var cond = [];
-  (d.condiciones || []).forEach(function(s){
-    cond.push({ text: s.titulo, bold: true, fontSize: 8, color: C.azul, margin: [0, 6, 0, 2] });
+  (x.condiciones && String(x.condiciones).trim() ? cqCondSecciones(x.condiciones) : d.condiciones || []).forEach(function(s){
+    if (s.titulo) cond.push({ text: s.titulo, bold: true, fontSize: 8, color: C.azul, margin: [0, 6, 0, 2] });
     s.items.forEach(function(i){ cond.push({ text: i, fontSize: 7.3, alignment: 'justify', margin: [/^\*|^\d+\.\d/.test(i) ? 10 : 0, 0, 0, 1.5] }); });
   });
   var t = function(v){ return v ? String(v) : '—'; };
@@ -2099,7 +2126,8 @@ function cqPdfDoc(P, x){
     { text: 'Nit: ' + t(x.nit), fontSize: 9, margin: [0, 2, 0, 0] },
     { text: 'Dirección: ' + t(x.direccion), fontSize: 9, margin: [0, 2, 0, 0] },
     { text: 'Ciudad: ' + t(x.ciudad), fontSize: 9, margin: [0, 2, 0, 0] },
-    x.contacto ? { text: 'Atención: ' + x.contacto + (x.telefono ? ' · Tel. ' + x.telefono : '') + (x.correo ? ' · ' + x.correo : ''), fontSize: 9, margin: [0, 2, 0, 0] } : '',
+    x.contacto ? { text: 'Atención: ' + x.contacto + (x.telefono ? ' · Tel. ' + x.telefono : ''), fontSize: 9, margin: [0, 2, 0, 0] } : '',
+    x.correo ? { text: 'Correo de facturación: ' + x.correo, fontSize: 9, margin: [0, 2, 0, 0] } : '',
     x.correoCertificado ? { text: 'Correo de emisión de certificados: ' + x.correoCertificado, fontSize: 9, margin: [0, 2, 0, 0] } : '',
     { text: [{ text: 'Ref.     ', bold: true }, t(x.referencia)], fontSize: 9, margin: [0, 8, 0, 8] },
     { text: d.intro, fontSize: 9, alignment: 'justify' },
@@ -2228,10 +2256,20 @@ function cqPegar(){
     }, 'Agregar al portafolio');
 }
 /* ---------- De la cotización a la «Nueva solicitud» (GCV-FO-004) ---------- */
+// Lista «Escoger una cotización del sistema»: las que aún no tienen solicitud
 function pintarDatalistCots(){
-  var dl = $('dl-cots'); if (!dl || !CQ.d) return;
-  dl.innerHTML = (CQ.d.cotizaciones || []).filter(function(c){ return !c.idSolicitud && c.estado !== 'Anulada' && c.estado !== 'No aceptada'; })
-    .map(function(c){ return '<option value="' + esc(c.numero) + '">' + esc(c.cliente + ' · ' + cqMoneda(c.total)) + '</option>'; }).join('');
+  var sel = $('ns-cotsel'); if (!sel || !CQ.d) return;
+  var actual = sel.value;
+  sel.innerHTML = '<option value="">— Escriba el número si no está en la lista —</option>' + (CQ.d.cotizaciones || []).filter(function(c){ return !c.idSolicitud && c.estado !== 'Anulada' && c.estado !== 'No aceptada'; })
+    .map(function(c){ return '<option value="' + esc(c.numero) + '">' + esc(c.numero + ' · ' + c.cliente + ' · ' + cqMoneda(c.total) + ' · ' + c.estado) + '</option>'; }).join('');
+  sel.value = actual;
+}
+// «2026-94», «2026-00094» → «2026-0094» (como se numeran las cotizaciones del sistema)
+function cqNumCot(t){ var m = String(t || '').match(/(\d{4})\s*-\s*0*(\d+)/); return m ? m[1] + '-' + ('000' + m[2]).slice(-4) : String(t || '').trim(); }
+function cqBuscarNum(t){ var k = cqNumCot(t); return ((CQ.d || {}).cotizaciones || []).filter(function(x){ return x.numero === String(t).trim() || cqNumCot(x.numero) === k; })[0]; }
+function nsCotSel(){
+  var n = val('ns-cotsel'); if (!n) { $('ns-desde-cot').innerHTML = ''; NS_COT_CANT = 0; return; }
+  var x = cqBuscar(n); if (x) nsDesdeCotizacion(x);
 }
 function cqNuevaSolicitud(numero){
   var x = cqBuscar(numero); if (!x) return;
@@ -2239,24 +2277,34 @@ function cqNuevaSolicitud(numero){
   irA('nueva'); limpiarNueva(); nsDesdeCotizacion(x);
 }
 function nsCotElegida(){
-  var n = val('ns-cot'), x = cqBuscar(n);
-  if (x && !x.idSolicitud && x.estado !== 'Anulada') nsDesdeCotizacion(x);
-  else $('ns-desde-cot').innerHTML = '';
+  var n = val('ns-cot'), x = cqBuscarNum(n);
+  if (x && !x.idSolicitud && x.estado !== 'Anulada') { if (val('ns-cotsel') !== x.numero) nsDesdeCotizacion(x); }
+  else { $('ns-desde-cot').innerHTML = n ? '<div class="aviso info">«' + esc(n) + '» no es una cotización del sistema: queda como referencia (contrato, orden de servicio o cotización externa).</div>' : ''; setv('ns-cotsel', ''); NS_COT_CANT = 0; }
 }
+var NS_COT_CANT = 0;   // equipos cotizados (para comparar con los equipos a calibrar)
 function nsDesdeCotizacion(x){
   var pon = function(id, v){ if (v != null && v !== '') setv(id, v); };
-  setv('ns-cot', x.numero);
-  pon('ns-nit', x.nit); pon('ns-nombre', x.cliente); pon('ns-contacto', x.contacto); pon('ns-tel', x.telefono); pon('ns-correo', x.correo);
+  var c0 = (CAT.clientes || []).filter(function(k){ return claveNit(k.NIT) === claveNit(x.nit); })[0] || {};
+  setv('ns-cot', x.numero); setv('ns-cotsel', x.numero);
+  pon('ns-nit', x.nit); pon('ns-nombre', x.cliente); pon('ns-contacto', x.contacto); pon('ns-tel', x.telefono); pon('ns-correo', c0.CORREO || x.correo);
   pon('ns-ciudad', x.ciudad); pon('ns-dir', x.direccion); pon('ns-correocert', x.correoCertificado);
-  pon('ns-sitcontacto', x.contacto); pon('ns-sitdir', x.direccion); pon('ns-sittel', x.telefono); pon('ns-sitcorreo', x.correo);
+  pon('ns-sitcontacto', x.contacto); pon('ns-sitdir', x.direccion); pon('ns-sittel', x.telefono); pon('ns-sitcorreo', c0.CORREO || x.correo);
   if (!val('ns-ref')) setv('ns-ref', 'Cotización No. ' + x.numero + (x.referencia ? ' · ' + x.referencia : ''));
   if (!val('ns-obs')) setv('ns-obs', 'Solicitud creada desde la cotización GCV-FO-003 No. ' + x.numero + ' (' + cqMoneda(x.total) + ' IVA incluido).');
   var c = (CAT.clientes || []).filter(function(k){ return claveNit(k.NIT) === claveNit(x.nit); })[0];
   if (c && c.TIPO_CLIENTE) setv('ns-tipo', c.TIPO_CLIENTE);
   $('ns-facigual').checked = true; nsFacturacion(true);
-  eqEditor('ns-equipos', (x.items || []).map(function(i){ return { MAGNITUD: i.MAGNITUD || '', EQUIPO: cqPrimera(i.DESCRIPCION), MARCA: i.MARCA || '', MODELO: i.MODELO || '', CANTIDAD: i.CANTIDAD,
-    VALOR_UNITARIO: i.VALOR_UNITARIO, IVA_PCT: i.IVA_PCT, TIPO_SERVICIO: i.TIPO_SERVICIO || 'Propio' }; }));
-  $('ns-desde-cot').innerHTML = '<div class="aviso ok">🧾 <b>Desde la cotización No. ' + esc(x.numero) + '</b> de ' + esc(x.cliente) + ' (' + cqMoneda(x.total) + '). Complete los datos del GCV-FO-004 (canal, serie, código de inventario y ubicación de cada equipo, facturación) y registre: la cotización quedará unida a la solicitud.</div>';
+  if (x.correo) setv('ns-correofac', x.correo);   // el «Correo de facturación» de la cotización
+  // Una fila por cada equipo cotizado (20 termohigrómetros = 20 filas): solo falta marca, modelo, serie, código y ubicación
+  var filas = [];
+  (x.items || []).forEach(function(i){
+    var n = Math.max(1, Math.round(Number(i.CANTIDAD) || 1));
+    for (var k = 0; k < n; k++) filas.push({ MAGNITUD: /^presi[oó]n relativa$/i.test(i.MAGNITUD || '') ? 'Presión' : (i.MAGNITUD || ''), EQUIPO: cqEquipoDe(i.DESCRIPCION), MARCA: i.MARCA || '', MODELO: i.MODELO || '', CANTIDAD: 1,
+      VALOR_UNITARIO: i.VALOR_UNITARIO, IVA_PCT: i.IVA_PCT, TIPO_SERVICIO: i.TIPO_SERVICIO || 'Propio' });
+  });
+  NS_COT_CANT = filas.length;
+  eqEditor('ns-equipos', filas);
+  $('ns-desde-cot').innerHTML = '<div class="aviso ok">🧾 <b>Desde la cotización No. ' + esc(x.numero) + '</b> de ' + esc(x.cliente) + ' (' + cqMoneda(x.total) + '). Se cargaron <b>' + NS_COT_CANT + ' equipo(s)</b> a calibrar, uno por cada servicio cotizado: complete marca, modelo, serie, código de inventario y ubicación de cada uno, el canal y la facturación, y registre. La cotización quedará unida a la solicitud.</div>';
 }
 
 /* ============================== ARRANQUE ============================== */
