@@ -339,7 +339,13 @@ const NOV_INICIALES = [
   { clave: "2026-11-ventas-modificacion-alcance-claridad", modulo: "ven", titulo: "Ventas: avisos más claros al modificar el alcance", tipo: "Mejora",
     resumen: "El detalle muestra a quién avisó el sistema, de qué es la nueva versión y lleva a la pestaña Revisión cuando hay que confirmar de nuevo la capacidad.", pasos: [
     { titulo: "Qué muestra ahora", texto: "Tras modificar el alcance, el aviso amarillo dice que la nueva versión es de la solicitud (la anterior queda en Versiones), qué cotización y qué GCV-FO-004 hay que actualizar, cuántos equipos tiene cada uno y a quién avisó el sistema (📣). Si el trabajo ya había iniciado, el aviso rojo trae el botón «Ir a Revisión» y la pestaña Revisión aparece aunque la solicitud venga de una cotización.",
-      porque: "Antes no se veía la pestaña Revisión ni si el aviso al laboratorio había salido.", paraque: "Para saber qué falta hacer después de una modificación." }] }
+      porque: "Antes no se veía la pestaña Revisión ni si el aviso al laboratorio había salido.", paraque: "Para saber qué falta hacer después de una modificación." }] },
+  { clave: "2026-12-almacen-por-recibir-ventas", modulo: "alm", titulo: "Almacén: órdenes de trabajo por recibir desde Ventas", tipo: "Mejora",
+    resumen: "El Almacén muestra las OT aceptadas en Ventas que esperan equipos, con su fecha estimada de llegada, y abre la recepción con un clic.", pasos: [
+    { titulo: "Por recibir de Ventas", texto: "En el Tablero y en la pestaña Recepción aparece la tarjeta «📥 Por recibir de Ventas»: cada OT aceptada con su cliente, la fecha programada (estimada) de llegada —en rojo si ya pasó—, cuántos equipos van al laboratorio y cuántos en sitio, y cuántos ya se recibieron. La pestaña Recepción muestra cuántas OT hay pendientes.",
+      porque: "El almacén no veía qué venía de Ventas y tenía que escribir la OT a mano.", paraque: "Para recibir a tiempo lo que el comercial ya programó." },
+    { titulo: "Recibir con un clic", texto: "«📥 Recibir en laboratorio» abre la recepción con la OT, el cliente y solo los equipos de laboratorio (según Lab / Sitio en Ventas); «🏭 Registrar en sitio» hace lo mismo con los de sitio. No se cargan los que ya se recibieron, y una serie «N/R» se toma como «sin serie». Al registrar la recepción, Ventas toma la llegada real y avanza la OT.",
+      porque: "Con muchos equipos es lento cargarlos uno por uno.", paraque: "Para que la recepción cuadre con lo cotizado y con lo que va a sitio." }] }
 ];
 const NOV_IR_A = { cap: "Capacitación", sol: "Solicitud Documental", gd: "Gestión Documental", doc: "Documentos SGC", gh: "Gestión Humana",
   ind: "Indicadores", aud: "Auditoría", nc: "Acciones Correctivas", op: "Acciones de Mejora", cam: "Gestión del Cambio", mr: "Matriz de Riesgos",

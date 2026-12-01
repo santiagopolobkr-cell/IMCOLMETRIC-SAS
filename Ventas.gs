@@ -3724,6 +3724,43 @@ function ventasSeguimientoLlegada(id, nota, nuevaFecha) { seguridadRPC_();
   });
 }
 
+/* ================== PARA EL ALMACÉN: OT POR RECIBIR ================== */
+// La llama AlmacenVista.gs (no requiere cambiar Almacen.gs). Devuelve las OT de Ventas que esperan equipos en el almacén:
+// aceptadas, sin despachar, con menos equipos recibidos que los de la solicitud. Incluye el lugar de cada equipo (Lab / Sitio).
+function ventasPendientesAlmacen(usuario) { seguridadRPC_();
+  try {
+    var u = ventasUsuariosPortal_().filter(function (x) { return ventasNorm_(x.usuario) === ventasNorm_(usuario); })[0];
+    if (!u) return JSON.stringify({ ok: false, error: 'Tu usuario no está activo en el portal.' });
+    if (typeof permisoUsuario === 'function' && !permisoUsuario(u.usuario, 'alm', 'acceso')) return JSON.stringify({ ok: false, error: 'No tienes Acceso a este módulo' });
+    var recibidos = {};
+    if (typeof almLeer === 'function' && typeof ALM_ID_HOJA !== 'undefined') {
+      almLeer(SpreadsheetApp.openById(ALM_ID_HOJA), 'eq').forEach(function (e) { var k = ventasClaveOT_(e.ot); (recibidos[k] = recibidos[k] || []).push(e); });
+    }
+    var a = ventasAhora_(), hoy = new Date(a.getFullYear(), a.getMonth(), a.getDate());
+    var estados = ['Solicitud de calibración recibida', 'Programada', 'En ejecución', 'En servicio tercerizado'];
+    var eqsTodos = ventasLeer_('EQUIPOS'), porSol = {};
+    eqsTodos.forEach(function (e) { (porSol[e.ID_SOLICITUD] = porSol[e.ID_SOLICITUD] || []).push(e); });
+    var lista = ventasLeer_('SOLICITUDES').filter(function (s) {
+      return s.NUM_OT && s.TIPO_CIERRE === 'Venta' && estados.indexOf(s.ESTADO) > -1 && ventasRutaDe_(s) !== 'tercero-sitio';
+    }).map(function (s) {
+      var eqs = (porSol[s.ID] || []).sort(function (x, y) { return x.ITEM - y.ITEM; });
+      var esperado = eqs.reduce(function (t, e) { return t + (ventasNum_(e.CANTIDAD) || 1); }, 0);
+      var rec = recibidos[ventasClaveOT_(s.NUM_OT)] || [];
+      var lab = eqs.filter(function (e) { return (e.LUGAR || s.LUGAR_SERVICIO) !== 'En sitio'; }).length;
+      var fp = ventasFecha_(s.F_PROGRAMADA), fp0 = fp ? new Date(fp.getFullYear(), fp.getMonth(), fp.getDate()) : null;
+      return { ot: s.NUM_OT, idVentas: s.ID, cliente: s.CLIENTE, nit: s.CLIENTE_NIT, estado: s.ESTADO, comercial: s.COMERCIAL,
+        fProgramada: fp ? ventasFmt_(fp, 'yyyy-MM-dd') : '', vencida: !!(fp0 && fp0 < hoy && !rec.length), diasAtraso: fp0 && fp0 < hoy ? Math.round((hoy - fp0) / 86400000) : 0,
+        esperado: esperado, recibidos: rec.length, lab: lab, sitio: eqs.length - lab,
+        equipos: eqs.map(function (e) { return { item: e.ITEM, magnitud: e.MAGNITUD, equipo: e.EQUIPO, marca: e.MARCA, modelo: e.MODELO, serie: e.SERIE,
+          inventario: e.CODIGO_INVENTARIO, ubicacion: e.UBICACION, servicio: e.TIPO_SERVICIO, cantidad: ventasNum_(e.CANTIDAD) || 1, lugar: e.LUGAR || s.LUGAR_SERVICIO || VENTAS_CFG.LUGARES[0] }; }) };
+    }).filter(function (x) { return x.recibidos < x.esperado; })
+      .sort(function (x, y) { return String(x.fProgramada || '9999').localeCompare(String(y.fProgramada || '9999')); });
+    return JSON.stringify({ ok: true, data: lista });
+  } catch (e) {
+    return JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) });
+  }
+}
+
 /* ============================ ENTRADA DESDE EL PORTAL =============================== */
 
 /** Pantalla del módulo para el portal (index.html la muestra dentro de un marco). */
