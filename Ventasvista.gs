@@ -158,6 +158,7 @@ function ventasVistaHtml_() {
   .cq-cond b{display:block;margin:8px 0 3px;color:var(--azul)}
   a{color:var(--azul2)}
   .hito.vencido:before{background:var(--rojo)!important}.hito.vencido b{color:var(--rojo)}
+  .ns-bloq{opacity:.45;pointer-events:none;filter:grayscale(.4);user-select:none}
 </style>
 </head>
 <body>
@@ -213,10 +214,12 @@ function ventasVistaHtml_() {
     <div id="ns-desde-cot"></div>
     <div class="tarjeta">
       <div class="grid g4">
-        <label class="campo col2"><span>El servicio solicitado ha sido tercerizado a Imcolmetric S.A.S.</span><select id="ns-terc"><option value="">-</option><option>SI</option><option>NO</option></select></label>
+        <label class="campo col2"><span>El servicio solicitado ha sido tercerizado a Imcolmetric S.A.S.</span><select id="ns-terc" onchange="nsTercGate()"><option value="">Selecciona SI o NO</option><option>SI</option><option>NO</option></select></label>
         <p class="ayuda col2" style="margin:0;align-self:center">Responda primero: si otro laboratorio o empresa nos subcontrató el servicio, los certificados y la facturación pueden ser de un cliente distinto al usuario final.</p>
       </div>
     </div>
+    <div id="ns-terc-av" class="aviso adv">Responda primero si el servicio fue tercerizado a Imcolmetric S.A.S.: el resto del formato se habilita después.</div>
+    <div id="ns-resto">
     <div class="tarjeta">
       <h3>Información del formato</h3>
       <div class="grid g4">
@@ -235,7 +238,7 @@ function ventasVistaHtml_() {
         <label class="campo"><span>Referencia / asunto</span><input id="ns-ref" placeholder="Ej.: Calibración de termohigrómetros sede norte"></label>
         <label class="campo req col2"><span>¿Cómo aceptó el cliente la cotización?</span><select id="ns-acep" onchange="nsAcep()"></select></label>
         <label class="campo" id="ns-acepnum-l"><span>N° / referencia de la aceptación</span><input id="ns-acepnum" placeholder="N° de orden, contrato o asunto del correo"></label>
-        <label class="campo" id="ns-soporte-l"><span>Soporte de la aceptación</span><input type="file" id="ns-soporte" accept=".pdf,image/*,.doc,.docx,.msg,.eml"></label>
+        <label class="campo" id="ns-soporte-l"><span>Soporte de la aceptación</span><input type="file" id="ns-soporte" accept=".pdf,image/*,.xlsx,.xls,.doc,.docx,.msg,.eml"></label>
         <div class="col4" id="ns-acep-av"></div>
       </div>
     </div>
@@ -299,6 +302,7 @@ function ventasVistaHtml_() {
         <button class="btn sec" onclick="limpiarNueva()">Limpiar</button>
       </div>
     </div>
+  </div>
   </section>
 
   <!-- ===================== COTIZACIONES GCV-FO-003 Y PORTAFOLIO GCV-FO-005 ===================== -->
@@ -1375,6 +1379,13 @@ function imLeerRegistro(){
 }
 
 /* ============================= NUEVA SOLICITUD ============================= */
+// Hasta que no se responda «¿El servicio fue tercerizado a Imcolmetric?» no se habilita el resto del formato
+function nsTercGate(){
+  var r = $('ns-resto'), bloq = !val('ns-terc'); if (!r) return;
+  r.classList.toggle('ns-bloq', bloq); r.inert = bloq;
+  $('ns-terc-av').style.display = bloq ? '' : 'none';
+  $('ns-terc').closest('label').classList.toggle('req', true);
+}
 function limpiarNueva(){
   ['ns-ref','ns-nit','ns-nombre','ns-contacto','ns-tel','ns-correo','ns-ciudad','ns-dir','ns-correofac','ns-obs','ns-cot','ns-consec',
    'ns-entmisma','ns-entnombre','ns-entdir','ns-entciudad','ns-enttel','ns-correocert','ns-sitcontacto','ns-sitdir','ns-sittel','ns-sitcorreo',
@@ -1387,7 +1398,7 @@ function limpiarNueva(){
   $('ns-tipo').innerHTML = opciones(CAT.tiposCliente, 'Privado');
   eqEditor('ns-equipos', []);
   confEditor('ns-conf', {}, CAT.reglasFO004);
-  nsAcep();
+  nsAcep(); nsTercGate();
   nsEntrega();
   $('ns-ktipo').innerHTML = opciones(CAT.tiposContrato || ['Contrato privado', 'Contrato público', 'Orden de servicio'], 'Contrato privado');
   ['ns-knum', 'ns-kos', 'ns-kllegada'].forEach(function(i){ setv(i, ''); });
@@ -1492,9 +1503,10 @@ function nsAcep(){
   var sin = nsSinFO004(), verbal = val('ns-acep') === 'Verbal';
   $('ns-acepnum-l').style.display = sin && !verbal ? '' : 'none';
   $('ns-acepnum-l').className = 'campo' + (sin && !verbal ? ' req' : '');
-  $('ns-soporte-l').querySelector('span').textContent = sin ? 'Soporte de la aceptación (' + val('ns-acep') + ')' : 'GCV-FO-004 firmado por el cliente (soporte de la aceptación)';
+  $('ns-soporte-l').querySelector('span').textContent = sin ? 'Soporte de la aceptación (' + val('ns-acep') + ')' : 'GCV-FO-004 diligenciado por el cliente (soporte de la aceptación)';
+  $('ns-soporte-l').className = 'campo' + (sin && verbal ? '' : (sin ? '' : ' req'));
   $('ns-acep-av').innerHTML = sin ? '<div class="aviso adv">Sin solicitud GCV-FO-004: los equipos se calibran <b>bajo el estándar del laboratorio</b> (puntos del GCV-FO-005, método vigente del laboratorio y sin declaración de conformidad). Solo son obligatorios los datos del cliente y los equipos.' + (verbal ? ' En la aceptación verbal anote en Observaciones quién aceptó y cuándo.' : '') + '</div>'
-    : '<p class="ayuda">La solicitud GCV-FO-004 diligenciada sobre la cotización es la aceptación del cliente. Adjunte el formato firmado: queda como soporte y no se puede eliminar.</p>';
+    : '<p class="ayuda">La solicitud GCV-FO-004 diligenciada sobre la cotización es la aceptación del cliente. Adjunte el formato que envió el cliente (PDF o Excel): es obligatorio, queda como soporte y no se puede eliminar.</p>';
   if (sin) { setv('ns-conf-sol', 'NO'); var cs = $('ns-conf-sol'); if (cs) { cs.dispatchEvent(new Event('change')); cs.disabled = true; } }
   else { var cs2 = $('ns-conf-sol'); if (cs2) cs2.disabled = false; }
 }
@@ -1519,6 +1531,8 @@ function nsLeerFO004(conf){
 // Campos obligatorios (*) del GCV-FO-004
 function nsFaltanFO004(f, eqs, conContrato){
   var x = [], pide = function(ok, t){ if (!ok) x.push(t); };
+  pide(val('ns-terc'), 'El servicio solicitado ha sido tercerizado a Imcolmetric S.A.S. (SI / NO)');
+  if (!conContrato && !nsSinFO004()) pide(($('ns-soporte').files || []).length, 'Adjunte el GCV-FO-004 diligenciado por el cliente (soporte de la aceptación)');
   if (!conContrato && nsSinFO004()) {
     pide(f.NUM_COTIZACION, 'Número de cotización'); pide(eqs.length, 'Al menos un equipo a calibrar');
     if (val('ns-acep') !== 'Verbal') pide(val('ns-acepnum') || ($('ns-soporte').files || []).length, 'N° o soporte de la aceptación (' + val('ns-acep') + ')');
@@ -1877,7 +1891,7 @@ function lsGuardar(){
 }
 function agregarSoporte(inp){
   var f = inp.files && inp.files[0]; if (!f) return;
-  var tipo = prompt('Tipo de soporte (ej.: GCV-FO-004 firmado, correo de aceptación, orden de servicio):', DET.solicitud.ESTANDAR_LAB === 'SI' ? 'Soporte de aceptación' : 'GCV-FO-004 firmado');
+  var tipo = prompt('Tipo de soporte (ej.: GCV-FO-004 diligenciado, correo de aceptación, orden de servicio):', DET.solicitud.ESTANDAR_LAB === 'SI' ? 'Soporte de aceptación' : 'GCV-FO-004 diligenciado');
   if (tipo === null) { inp.value = ''; return; }
   var r = new FileReader();
   r.onload = function(){ srv('ventasAgregarSoporteAceptacion', [DET.solicitud.ID, { nombre: f.name, mime: f.type || 'application/octet-stream', base64: String(r.result).split(',')[1] }, tipo || 'Soporte de aceptación'], function(x){ toast('Soporte agregado (versión ' + x.total + ').'); recargarDetalle(); }); };

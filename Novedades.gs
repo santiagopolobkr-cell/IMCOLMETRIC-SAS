@@ -304,7 +304,7 @@ const NOV_INICIALES = [
       porque: "Cada etapa deja su registro y su fecha.", paraque: "Para saber en qué punto está cada OT." }] },
   { clave: "2026-11-ventas-almacen-aceptacion-soportes", modulo: "ven", titulo: "Ventas: aceptación con soporte, aceptación sin GCV-FO-004 y estados que mueve el Almacén", tipo: "Mejora",
     resumen: "La aceptación queda con su soporte (que no se borra), se puede aceptar sin la solicitud bajo el estándar del laboratorio, y la ejecución la lleva el Almacén.", pasos: [
-    { titulo: "Cómo aceptó el cliente", texto: "En la Nueva solicitud se indica cómo aceptó el cliente la cotización: con la solicitud GCV-FO-004 diligenciada, verbal, por escrito o correo, orden de servicio o contrato, con su número y su soporte (el GCV-FO-004 firmado, el correo, la orden). Sin GCV-FO-004 los equipos se calibran bajo el estándar del laboratorio (puntos del GCV-FO-005, método vigente, sin declaración de conformidad) y solo se piden los datos del cliente y los equipos. La cotización incluye esta condición.",
+    { titulo: "Cómo aceptó el cliente", texto: "En la Nueva solicitud se indica cómo aceptó el cliente la cotización: con la solicitud GCV-FO-004 diligenciada, verbal, por escrito o correo, orden de servicio o contrato, con su número y su soporte (el GCV-FO-004 diligenciado, el correo, la orden). Sin GCV-FO-004 los equipos se calibran bajo el estándar del laboratorio (puntos del GCV-FO-005, método vigente, sin declaración de conformidad) y solo se piden los datos del cliente y los equipos. La cotización incluye esta condición.",
       porque: "Fabián propuso aceptar la cotización aunque el cliente no envíe la solicitud.", paraque: "Para no detener el servicio y dejar claro bajo qué condiciones se calibra." },
     { titulo: "Soportes de la aceptación", texto: "En el detalle se ven los soportes de la aceptación con su versión y fecha, y se pueden agregar más con «Agregar soporte». No se eliminan ni se reemplazan: cada uno queda en Drive y en la línea de tiempo.",
       porque: "El GCV-FO-004 lo enviamos al cliente y es la evidencia de lo acordado.", paraque: "Para conservar la trazabilidad de la aceptación." },
@@ -361,7 +361,13 @@ const NOV_INICIALES = [
     { titulo: "Qué lee", texto: "Solicitudes de clientes (GCV-FO-004), Órdenes de trabajo (GCV-FO-002), CS-FO-001 diligenciados (y la carpeta anterior MT-FO-001 diligenciado), Certificados emitidos y Certificados tercerizados, además de la base de equipos calibrados. Muestra cuántos archivos tiene cada carpeta y el más reciente.",
       porque: "El portal guardaba la lectura de Drive por 30 minutos y no se veía lo recién subido.", paraque: "Para que Servicios prestados y Trazabilidad muestren los documentos al instante." },
     { titulo: "Lo que falta en Ventas", texto: "La ventana lista las órdenes de trabajo de este año y las solicitudes de clientes que están en Drive pero todavía no en Ventas, con su enlace, para registrarlas con «Nueva solicitud» o «Importar OT».",
-      porque: "Así no se queda ningún servicio sin su registro.", paraque: "Para mantener Ventas al día con el Drive." }] }
+      porque: "Así no se queda ningún servicio sin su registro.", paraque: "Para mantener Ventas al día con el Drive." }] },
+  { clave: "2026-12-nueva-solicitud-tercerizado-soporte", modulo: "ven", titulo: "Nueva solicitud: primero «tercerizado» y el GCV-FO-004 es obligatorio", tipo: "Mejora",
+    resumen: "El formato se habilita solo después de responder si el servicio fue tercerizado a Imcolmetric, y el GCV-FO-004 diligenciado por el cliente debe adjuntarse.", pasos: [
+    { titulo: "Responder primero", texto: "Mientras no se responda «El servicio solicitado ha sido tercerizado a Imcolmetric S.A.S.» (SI / NO), el resto del formato queda bloqueado.",
+      porque: "Esa respuesta define a quién se emiten los certificados y la facturación.", paraque: "Para que nunca quede sin diligenciar." },
+    { titulo: "Soporte obligatorio", texto: "Cuando el cliente acepta con la solicitud GCV-FO-004, hay que adjuntar el formato diligenciado que envió (PDF o Excel); sin él la solicitud no se registra. Ya no dice «firmado», porque el cliente no lo firma.",
+      porque: "El GCV-FO-004 diligenciado es la evidencia de la aceptación.", paraque: "Para que toda solicitud tenga su soporte." }] }
 ];
 const NOV_IR_A = { cap: "Capacitación", sol: "Solicitud Documental", gd: "Gestión Documental", doc: "Documentos SGC", gh: "Gestión Humana",
   ind: "Indicadores", aud: "Auditoría", nc: "Acciones Correctivas", op: "Acciones de Mejora", cam: "Gestión del Cambio", mr: "Matriz de Riesgos",

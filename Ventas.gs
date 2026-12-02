@@ -144,7 +144,7 @@ var VENTAS_HOJAS = {
       'URL_COTIZACION', 'NUM_COTIZACION_DOC', 'VALOR_COTIZACION',
       // GCV-FO-004: correo al que se envían los certificados
       'CORREO_CERTIFICADO',
-      // Soportes de la aceptación (GCV-FO-004 firmado, correo, orden de servicio, contrato): JSON, solo se agregan, no se borran
+      // Soportes de la aceptación (GCV-FO-004 diligenciado, correo, orden de servicio, contrato): JSON, solo se agregan, no se borran
       'SOPORTES_ACEPTACION',
       // SI: el cliente aceptó sin GCV-FO-004 y se calibra bajo el estándar del laboratorio
       'ESTANDAR_LAB']
@@ -1311,6 +1311,11 @@ function ventasCrearSolicitud(datos) { seguridadRPC_();
         if (esp0 && reg0 !== esp0) throw new Error('La cotización ' + cot0.NUMERO + ' tiene ' + esp0 + ' equipo(s) a calibrar y la solicitud tiene ' + reg0 + '. Registre todos los equipos cotizados (puede usar «⬇ Exportar a Excel» y «⬆ Cargar Excel») o, si el cliente cambió la cantidad, modifique primero la cotización.');
       }
       var acep0 = datos.aceptacion || {};
+      if (datos.fo004 && ['SI', 'NO'].indexOf(String(datos.fo004.TERCERIZADO_A_IMC || datos.TERCERIZADO_A_IMC || '').toUpperCase()) === -1)
+        throw new Error('Indique si el servicio solicitado ha sido tercerizado a Imcolmetric S.A.S. (SI / NO).');
+      // Con la solicitud GCV-FO-004 el formato diligenciado por el cliente es el soporte de la aceptación: obligatorio
+      if (numCot0 && VENTAS_MEDIOS_ACEPTACION.indexOf(acep0.MEDIO) < 1 && !(datos.soporteAceptacion && datos.soporteAceptacion.base64))
+        throw new Error('Adjunte el GCV-FO-004 diligenciado por el cliente: es el soporte de la aceptación.');
       if (!k && datos.fo004 && String(datos.fo004.NUM_COTIZACION || '').trim() && VENTAS_MEDIOS_ACEPTACION.indexOf(acep0.MEDIO) > 1 &&
         !String(acep0.NUMERO || '').trim() && !(datos.soporteAceptacion && datos.soporteAceptacion.base64))
         throw new Error('Indique el número o adjunte el soporte de la aceptación (' + acep0.MEDIO + ').');
@@ -3628,7 +3633,7 @@ function ventasAceptarConFO004_(id, acep, adj) {
       : 'Aceptación del cliente: solicitud de calibración ' + c.CONSECUTIVO_FO004 + ' (GCV-FO-004) sobre la cotización ' + cot, s.ESTADO, c.ESTADO,
     (sinFO ? 'El cliente no envió la solicitud de calibración: los equipos se calibran bajo el estándar del laboratorio (puntos del GCV-FO-005, método vigente, sin declaración de conformidad). ' : '') +
     'La revisión de requisitos y capacidad (5.2) se hizo al cotizar. Registró la aceptación: ' + quien + '. Orden de trabajo ' + c.NUM_OT + ' (GCV-FO-002) creada: lista para programar (5.7).');
-  if (adj && adj.base64) ventasAgregarSoporte_(id, adj, sinFO ? medio : 'GCV-FO-004 firmado');
+  if (adj && adj.base64) ventasAgregarSoporte_(id, adj, sinFO ? medio : 'GCV-FO-004 diligenciado');
   if (String(s.TERCERIZADO).toUpperCase() === 'SI') ventasAsegurarCompraTercero_(Object.assign(s, c));
   ventasNotificarRol_(['COMERCIAL', 'LABORATORIO', 'DIRECTOR_TECNICO'], '📄 ' + s.CLIENTE + ' aceptó la cotización ' + cot + ' con la solicitud ' + c.CONSECUTIVO_FO004 + '. OT ' + c.NUM_OT + ': lista para programar.');
   return { NUM_OT: c.NUM_OT, SC: c.CONSECUTIVO_FO004, estado: c.ESTADO };
