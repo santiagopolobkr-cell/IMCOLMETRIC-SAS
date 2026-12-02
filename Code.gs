@@ -5278,12 +5278,16 @@ const TRZ_CARPETAS = [   // [clave, palabras del nombre de la subcarpeta]
 const TRZ_CARPETAS_FIJAS = {
   cs: "1KJ3PFVGnDfHspFyhqP6B0twnh46wZPSy",             // Solicitudes clientes (CS · GCV-FO-004)
   ot: "1ocZAEsaju5dGBCdPo3Ixn3WIBTmsX67s",             // GCV-FO-002 V0 ORDEN DE TRABAJO
-  recepciones: "1dtD2rjqN3Xxk_Dl3-EdIrHToOHZsMR_J",    // MT-FO-001 DILIGENCIADO (recepción / actas de entrega del almacén)
+  recepciones: "1DmhnVmxknMuoy6bE_j2S-ubWn8gkF_Tq",    // CS-FO-001- DILIGENCIADOS (recepción / actas de entrega del almacén)
   controlInterno: "1d5KQRIDIflIwnVQytOKU3JxNN_5HGVyU", // MT-FO-014 CONTROL INTERNO DE EQUIPOS
   certificados: "1hy8NP6JKXk0tWM5j4C3LTBpesJKe4hPd",   // CERTIFICADOS EMITIDOS
   certTerceros: "1dmOlo0jhTRMleyFCj2wtTuI085WbIFA2"    // CERTIFICADOS TERCERIZADOS
 };
-const TRZ_CACHE = "TRZ_INDICE_DRIVE2";
+// Carpetas adicionales que también se leen para el mismo documento (la anterior de recepciones, MT-FO-001 DILIGENCIADO)
+const TRZ_CARPETAS_EXTRA = { recepciones: ["1dtD2rjqN3Xxk_Dl3-EdIrHToOHZsMR_J"] };
+const TRZ_CARPETAS_NOMBRES = { cs: "Solicitudes de clientes (GCV-FO-004)", ot: "Órdenes de trabajo (GCV-FO-002)", recepciones: "CS-FO-001 diligenciados (recepción y actas)",
+  certificados: "Certificados emitidos", certTerceros: "Certificados tercerizados", controlInterno: "MT-FO-014 Control interno de equipos" };
+const TRZ_CACHE = "TRZ_INDICE_DRIVE3";
 
 function trzNorm_(v) { return String(v == null ? "" : v).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase(); }
 function trzClaveOT_(v) { const m = trzNorm_(v).match(/OT\s*-?\s*0*(\d{1,4})\s*-\s*(\d{2})\b/); return m ? "OT" + Number(m[1]) + "-" + m[2] : ""; }
@@ -5316,8 +5320,10 @@ function trzIndiceDrive_(renovar) {
     }
   } catch (e) { Logger.log("Trazabilidad: no se pudo leer la carpeta de Drive: " + e); }
   Object.keys(TRZ_CARPETAS_FIJAS).forEach(clave => {
-    try { recorrer(DriveApp.getFolderById(TRZ_CARPETAS_FIJAS[clave]), clave, 0); }
-    catch (e) { Logger.log("Trazabilidad: no se pudo leer la carpeta de " + clave + ": " + e); }
+    [TRZ_CARPETAS_FIJAS[clave]].concat(TRZ_CARPETAS_EXTRA[clave] || []).forEach(id => {
+      try { recorrer(DriveApp.getFolderById(id), clave, 0); }
+      catch (e) { Logger.log("Trazabilidad: no se pudo leer la carpeta de " + clave + " (" + id + "): " + e); }
+    });
   });
   try {
     const t = JSON.stringify(lista), partes = Math.ceil(t.length / 90000) || 1, o = {};
@@ -5349,6 +5355,12 @@ function trzBuscarCert_(indice, cert, carpetas) {
 }
 // Búsqueda de texto dentro de los archivos de una carpeta de Drive (máx. 4 claves, 6 archivos)
 function trzBuscarEnContenido_(idCarpeta, claves) {
+  // Varias carpetas: se busca en cada una hasta tener resultados
+  if (Array.isArray(idCarpeta)) {
+    let r = [];
+    idCarpeta.some(id => { r = trzBuscarEnContenido_(id, claves); return r.length > 0; });
+    return r;
+  }
   const vistas = {}, out = [];
   const ks = (claves || []).map(c => String(c || "").trim()).filter(c => c.length >= 5 && !trzVacio_(c) && /\d/.test(c) && !/["'\\]/.test(c))
     .filter((c, i, a) => a.indexOf(c) === i).slice(0, 4);
@@ -5641,7 +5653,7 @@ function trazabilidadServicio(usuario, ot, renovar) { seguridadRPC_();
     // Formato de recepción (CS-FO-001) de la carpeta «Recepción de Equipos»: lleva la OT en el nombre
     let docsRec = trzPorOT_(indice, "recepciones", k);
     // Las actas de la carpeta de recepciones no llevan la OT en el nombre: se buscan dentro del PDF por el N° de certificado o el inventario de los equipos
-    if (!docsRec.length && equipos.length) docsRec = trzBuscarEnContenido_(TRZ_CARPETAS_FIJAS.recepciones,
+    if (!docsRec.length && equipos.length) docsRec = trzBuscarEnContenido_([TRZ_CARPETAS_FIJAS.recepciones].concat(TRZ_CARPETAS_EXTRA.recepciones || []),
       equipos.filter(e => !e.tercero).map(e => e.certificado).concat(equipos.map(e => e.inventario)));
     if (!enSitioTercero) et("rec", "Recepción del equipo (almacén)", rec.length > 0 || eqs.length > 0 || docsRec.length > 0,
       rec.map(r => [r.id, f(r.fecha) + " " + tx(r.hora) + " · " + tx(r.modalidad) + " · " + (tx(r.entregaTipo) || "—") + (tx(r.entregaNombre) ? " (" + r.entregaNombre + ")" : "")]).concat([["Equipos", String(eqs.length)]]),
@@ -5697,6 +5709,34 @@ function trazabilidadServicio(usuario, ot, renovar) { seguridadRPC_();
 // Todas las OT/SC de servicios a clientes, del laboratorio y tercerizadas, con su contrato, OC al tercero y certificados.
 // Solo servicios prestados: las compras propias del laboratorio (calibración de equipos patrón, insumos…) no aparecen,
 // porque la lista sale de las solicitudes de Ventas y de la base de datos de equipos calibrados (MT-FO-015).
+// Botón «Actualizar» (Ventas, Almacén y Compras): vuelve a leer las carpetas de Drive del laboratorio (solicitudes de clientes,
+// órdenes de trabajo, CS-FO-001 diligenciados, certificados emitidos y tercerizados) y la base de equipos calibrados.
+// Devuelve cuántos archivos hay en cada carpeta, el más reciente, y las OT / SC que están en Drive y aún no en Ventas.
+function actualizarDriveSGC(usuario) { seguridadRPC_();
+  try {
+    if (!usuarioSD(usuario)) return respuesta(false, null, "Usuario no válido");
+    const zona = Session.getScriptTimeZone() || "America/Bogota";
+    const indice = trzIndiceDrive_(true);
+    try { trzBDCalibrados_(true); } catch (e) {}
+    const carpetas = ["cs", "ot", "recepciones", "certificados", "certTerceros"].map(c => {
+      const fs = indice.filter(f => f.c === c).sort((a, b) => String(b.d || "").localeCompare(String(a.d || "")));
+      return { clave: c, nombre: TRZ_CARPETAS_NOMBRES[c] || c, archivos: fs.length, ultimo: fs[0] ? { n: fs[0].n, u: fs[0].u, d: fs[0].d || "" } : null };
+    });
+    const sols = typeof ventasLeer_ === "function" ? ventasLeer_("SOLICITUDES") : [];
+    const otV = {}, scV = {};
+    sols.forEach(s => { const o = trzClaveOT_(s.NUM_OT), c = trzClaveSC_(s.CONSECUTIVO_FO004); if (o) otV[o] = 1; if (c) scV[c] = 1; });
+    const anio = Utilities.formatDate(new Date(), zona, "yy");
+    const nuevos = (c, clave, ya) => {
+      const vistos = {};
+      return indice.filter(f => f.c === c).map(f => ({ k: clave(f.n), n: f.n, u: f.u, d: f.d || "" }))
+        .filter(x => x.k && !ya[x.k] && !vistos[x.k] && (vistos[x.k] = 1) && (c !== "ot" || x.k.slice(-2) === anio))
+        .sort((a, b) => String(b.d).localeCompare(String(a.d)));
+    };
+    return respuesta(true, { fecha: Utilities.formatDate(new Date(), zona, "yyyy-MM-dd HH:mm"), carpetas: carpetas,
+      otNuevas: sols.length ? nuevos("ot", trzClaveOT_, otV) : [], scNuevas: sols.length ? nuevos("cs", trzClaveSC_, scV) : [] });
+  } catch (e) { return respuesta(false, null, "No se pudo leer Drive: " + e.toString()); }
+}
+
 function serviciosPrestados(usuario, renovar) { seguridadRPC_();
   try {
     if (!usuarioSD(usuario)) return respuesta(false, null, "Usuario no válido");

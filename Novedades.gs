@@ -355,7 +355,13 @@ const NOV_INICIALES = [
     { titulo: "Despacho y acta", texto: "Con «Cliente» se pide fecha, hora y quién recoge. Con «Transportadora» son obligatorios la transportadora, el N° de guía y la constancia. Con «Personal autorizado de IMCOLMETRIC» se escoge quién entrega (Germán, Juan José, Faiber o Papayo). En las firmas, «Entrega» trae al almacenista con su cédula y cargo, y «Recibe» trae los datos del cliente.",
       porque: "Cada medio de entrega tiene su propio soporte.", paraque: "Para llenar el acta CS-FO-003 más rápido y sin campos que no aplican." },
     { titulo: "Ventanas", texto: "La ventana de «Editar datos» ya no se sale de la pantalla: tiene desplazamiento, sus botones quedan visibles y se cierra con Escape o con clic fuera.",
-      porque: "Antes se bloqueaba y no se podía cerrar.", paraque: "Para editar sin perder la pantalla." }] }
+      porque: "Antes se bloqueaba y no se podía cerrar.", paraque: "Para editar sin perder la pantalla." }] },
+  { clave: "2026-12-boton-actualizar-drive", modulo: "general", titulo: "Botón «Actualizar»: vuelve a leer las carpetas de Drive", tipo: "Mejora",
+    resumen: "En Ventas, Almacén y Compras, el botón «🔄 Actualizar» lee de nuevo las carpetas del laboratorio en Drive y muestra qué encontró.", pasos: [
+    { titulo: "Qué lee", texto: "Solicitudes de clientes (GCV-FO-004), Órdenes de trabajo (GCV-FO-002), CS-FO-001 diligenciados (y la carpeta anterior MT-FO-001 diligenciado), Certificados emitidos y Certificados tercerizados, además de la base de equipos calibrados. Muestra cuántos archivos tiene cada carpeta y el más reciente.",
+      porque: "El portal guardaba la lectura de Drive por 30 minutos y no se veía lo recién subido.", paraque: "Para que Servicios prestados y Trazabilidad muestren los documentos al instante." },
+    { titulo: "Lo que falta en Ventas", texto: "La ventana lista las órdenes de trabajo de este año y las solicitudes de clientes que están en Drive pero todavía no en Ventas, con su enlace, para registrarlas con «Nueva solicitud» o «Importar OT».",
+      porque: "Así no se queda ningún servicio sin su registro.", paraque: "Para mantener Ventas al día con el Drive." }] }
 ];
 const NOV_IR_A = { cap: "Capacitación", sol: "Solicitud Documental", gd: "Gestión Documental", doc: "Documentos SGC", gh: "Gestión Humana",
   ind: "Indicadores", aud: "Auditoría", nc: "Acciones Correctivas", op: "Acciones de Mejora", cam: "Gestión del Cambio", mr: "Matriz de Riesgos",

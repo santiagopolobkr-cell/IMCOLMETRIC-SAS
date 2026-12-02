@@ -10199,10 +10199,42 @@ function trzBotonBarra(id){
     sp.innerHTML = '📋 Servicios prestados'; sp.title = 'Trazabilidad de todos los servicios prestados (laboratorio y tercerizados)'; sp.onclick = function(){ abrirServiciosPrestados(); };
     var b = document.createElement('button'); b.type = 'button'; b.className = 'trz-barra';
     b.innerHTML = '🔎 Trazabilidad de un servicio'; b.onclick = function(){ TRZV.desdeLista = false; abrirTrazabilidad(''); };
-    g.appendChild(sp); g.appendChild(b);
+    var ac = document.createElement('button'); ac.type = 'button'; ac.className = 'trz-barra'; ac.id = 'drvBtnBarra';
+    ac.innerHTML = '🔄 Actualizar'; ac.title = 'Volver a leer las carpetas de Drive: solicitudes de clientes, órdenes de trabajo, CS-FO-001, certificados emitidos y tercerizados';
+    ac.onclick = function(){ actualizarDrive(); };
+    g.appendChild(ac); g.appendChild(sp); g.appendChild(b);
     var bar = document.querySelector('.topbar'); if(bar) bar.appendChild(g);
   }
   g.style.display = ver ? '' : 'none';
+}
+// Botón «Actualizar»: vuelve a leer las carpetas de Drive y muestra qué encontró (y qué OT / SC aún no están en Ventas)
+function actualizarDrive(){
+  var m = document.getElementById('trzModal');
+  if(!m){ m = document.createElement('div'); m.id = 'trzModal'; m.className = 'trz-bg'; m.onclick = function(e){ if(e.target === m) trzCerrar(); }; document.body.appendChild(m); }
+  m.innerHTML = '<div class="trz"><div class="trz-h"><div><b>Actualizar desde Drive</b><small>Solicitudes de clientes · Órdenes de trabajo · CS-FO-001 diligenciados · Certificados emitidos y tercerizados</small></div><button class="trz-x" onclick="trzCerrar()">✕</button></div>' +
+    '<div id="drvCuerpo" class="trz-c"><div class="trz-cargando">Leyendo las carpetas de Drive… puede tardar hasta un minuto.</div></div></div>';
+  m.style.display = 'flex';
+  var b = document.getElementById('drvBtnBarra'); if(b) b.disabled = true;
+  var fin = function(){ if(b) b.disabled = false; };
+  google.script.run.withFailureHandler(function(e){ fin(); document.getElementById('drvCuerpo').innerHTML = '<div class="trz-cargando c-bad">' + esc(e && e.message ? e.message : String(e)) + '</div>'; })
+    .withSuccessHandler(function(res){
+      fin();
+      var r = JSON.parse(res), c = document.getElementById('drvCuerpo');
+      if(!c) return;
+      if(!r.ok){ c.innerHTML = '<div class="trz-cargando c-bad">' + esc(r.error) + '</div>'; return; }
+      var d = r.data;
+      // Lo que se guarda en la pantalla (servicios prestados, lista de OT) se vuelve a pedir con lo nuevo
+      if(typeof SPV !== 'undefined') SPV.filas = null;
+      if(typeof TRZV !== 'undefined') TRZV.ots = null;
+      var fila = function(x){ return '<tr><td style="padding:6px 8px"><b>' + esc(x.nombre) + '</b></td><td style="padding:6px 8px;text-align:right">' + x.archivos + '</td><td style="padding:6px 8px">' +
+        (x.ultimo ? '<a href="' + esc(x.ultimo.u) + '" target="_blank">' + esc(x.ultimo.n) + '</a>' + (x.ultimo.d ? ' <small style="color:#64748b">(' + esc(x.ultimo.d) + ')</small>' : '') : '<span style="color:#b91c1c">Sin archivos o sin acceso</span>') + '</td></tr>'; };
+      var lista = function(t, l){ return '<div style="margin-top:12px"><b>' + t + ' (' + l.length + ')</b>' + (l.length ? '<ul style="margin:6px 0 0 18px">' + l.slice(0, 30).map(function(x){ return '<li><a href="' + esc(x.u) + '" target="_blank">' + esc(x.n) + '</a>' + (x.d ? ' <small style="color:#64748b">(' + esc(x.d) + ')</small>' : '') + '</li>'; }).join('') + '</ul>' : ' <span style="color:#15803d">· todo está en Ventas</span>') + '</div>'; };
+      c.innerHTML = '<div style="padding:4px 2px;font-size:13px"><div style="color:#15803d;font-weight:700;margin-bottom:8px">✅ Drive leído el ' + esc(d.fecha) + '. Servicios prestados y Trazabilidad ya muestran lo más reciente.</div>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="background:#f1f5f9"><th style="padding:6px 8px;text-align:left">Carpeta</th><th style="padding:6px 8px;text-align:right">Archivos</th><th style="padding:6px 8px;text-align:left">Más reciente</th></tr></thead><tbody>' +
+        d.carpetas.map(fila).join('') + '</tbody></table>' +
+        lista('Órdenes de trabajo de este año en Drive que aún no están en Ventas', d.otNuevas) + lista('Solicitudes de clientes en Drive que aún no están en Ventas', d.scNuevas) +
+        ((d.otNuevas.length || d.scNuevas.length) ? '<div style="margin-top:10px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:8px 10px">Para llevarlas a Ventas, regístralas con «Nueva solicitud» o «Importar OT» (que las lee con IA desde el PDF).</div>' : '') + '</div>';
+    }).actualizarDriveSGC(obtenerSesion().usuario || '');
 }
 function abrirTrazabilidad(ot, renovar){
   var m = document.getElementById('trzModal');
