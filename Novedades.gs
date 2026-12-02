@@ -345,7 +345,17 @@ const NOV_INICIALES = [
     { titulo: "Por recibir de Ventas", texto: "En el Tablero y en la pestaña Recepción aparece la tarjeta «📥 Por recibir de Ventas»: cada OT aceptada con su cliente, la fecha programada (estimada) de llegada —en rojo si ya pasó—, cuántos equipos van al laboratorio y cuántos en sitio, y cuántos ya se recibieron. La pestaña Recepción muestra cuántas OT hay pendientes.",
       porque: "El almacén no veía qué venía de Ventas y tenía que escribir la OT a mano.", paraque: "Para recibir a tiempo lo que el comercial ya programó." },
     { titulo: "Recibir con un clic", texto: "«📥 Recibir en laboratorio» abre la recepción con la OT, el cliente y solo los equipos de laboratorio (según Lab / Sitio en Ventas); «🏭 Registrar en sitio» hace lo mismo con los de sitio. No se cargan los que ya se recibieron, y una serie «N/R» se toma como «sin serie». Al registrar la recepción, Ventas toma la llegada real y avanza la OT.",
-      porque: "Con muchos equipos es lento cargarlos uno por uno.", paraque: "Para que la recepción cuadre con lo cotizado y con lo que va a sitio." }] }
+      porque: "Con muchos equipos es lento cargarlos uno por uno.", paraque: "Para que la recepción cuadre con lo cotizado y con lo que va a sitio." }] },
+  { clave: "2026-12-almacen-ingreso-lab-retorno-despacho", modulo: "alm", titulo: "Almacén: ingreso al laboratorio, retorno y despacho más simples", tipo: "Mejora",
+    resumen: "«Salida al área técnica» ahora es «Ingreso al laboratorio», el responsable se escoge entre los técnicos, el retorno pide lo esencial y el despacho muestra solo los campos del medio de entrega.", pasos: [
+    { titulo: "Ingreso al laboratorio", texto: "El paso que se llamaba «Salida al área técnica» ahora se llama «Ingreso al laboratorio» (también en la trazabilidad). El responsable se escoge de una lista con solo el personal técnico: coordinador y director de laboratorio.",
+      porque: "Así se nombra el paso en el laboratorio.", paraque: "Para que el responsable sea siempre alguien del área técnica." },
+    { titulo: "Retorno", texto: "Ya no se pregunta por las etiquetas internas. «¿Accesorios completos?» es opcional; el estado del equipo, el N° de certificado y la ubicación para el despacho son obligatorios.",
+      porque: "Son los datos que se necesitan para despachar.", paraque: "Para no despachar equipos sin certificado ni ubicación." },
+    { titulo: "Despacho y acta", texto: "Con «Cliente» se pide fecha, hora y quién recoge. Con «Transportadora» son obligatorios la transportadora, el N° de guía y la constancia. Con «Personal autorizado de IMCOLMETRIC» se escoge quién entrega (Germán, Juan José, Faiber o Papayo). En las firmas, «Entrega» trae al almacenista con su cédula y cargo, y «Recibe» trae los datos del cliente.",
+      porque: "Cada medio de entrega tiene su propio soporte.", paraque: "Para llenar el acta CS-FO-003 más rápido y sin campos que no aplican." },
+    { titulo: "Ventanas", texto: "La ventana de «Editar datos» ya no se sale de la pantalla: tiene desplazamiento, sus botones quedan visibles y se cierra con Escape o con clic fuera.",
+      porque: "Antes se bloqueaba y no se podía cerrar.", paraque: "Para editar sin perder la pantalla." }] }
 ];
 const NOV_IR_A = { cap: "Capacitación", sol: "Solicitud Documental", gd: "Gestión Documental", doc: "Documentos SGC", gh: "Gestión Humana",
   ind: "Indicadores", aud: "Auditoría", nc: "Acciones Correctivas", op: "Acciones de Mejora", cam: "Gestión del Cambio", mr: "Matriz de Riesgos",

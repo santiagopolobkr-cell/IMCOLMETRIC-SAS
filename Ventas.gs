@@ -1100,7 +1100,7 @@ function ventasInfoRuta_(s) {
     et('fin', 'Servicio en sitio finalizado', todos(['Despachado']), '');
   } else {
     et('recepcion', 'Recepción en almacén', eqs.length > 0, eqs.length ? eqs.length + ' equipo(s)' : 'Pendiente');
-    et('lab', 'Laboratorio (área técnica)', hay('Salida al área técnica'), '');
+    et('lab', 'Ingreso al laboratorio', hay('Salida al área técnica') || hay('Ingreso al laboratorio'), '');
     et('retorno', 'Retorno al almacén', todos(['Listo para despacho', 'Despachado']) && hay('Retorno a recepción técnica'), '');
     et('despacho', 'Despacho al cliente', todos(['Despachado']), '');
   }
@@ -1259,7 +1259,7 @@ function ventasEventoAlmacen_(ot, evento, d) {
     }
   }
   var nombres = { recepcion: 'Almacén: equipos recibidos', envioTercero: 'Almacén: equipos enviados al tercero', retornoTercero: 'Almacén: equipos regresaron del tercero',
-    salida: 'Almacén: salida al área técnica', retorno: 'Almacén: retorno del área técnica', despacho: 'Almacén: despacho al cliente', finSitio: 'Almacén: servicio en sitio finalizado' };
+    salida: 'Almacén: ingreso al laboratorio', retorno: 'Almacén: retorno del laboratorio', despacho: 'Almacén: despacho al cliente', finSitio: 'Almacén: servicio en sitio finalizado' };
   var av = ventasAvanceAlmacen_(s);
   ventasLog_(s.ID, nombres[evento] || 'Almacén: ' + evento, s.ESTADO, s.ESTADO, [d.detalle || '', av ? av.resumen : ''].filter(Boolean).join(' · '));
   if (evento === 'envioTercero') ventasAvanzarAuto_(s.ID, 'En servicio tercerizado', nombres[evento]);
@@ -1278,7 +1278,7 @@ function ventasAvanceAlmacen_(s) {
   var listos = cuenta(['Listo para despacho', 'Despachado']), desp = cuenta(['Despachado']);
   var completo = n >= esperado;
   var objetivo = 'Programada';
-  if (alm.movimientos.some(function (m) { return /^Salida al área técnica|^Registro en sitio|^Envío al tercero/.test(String(m.evento)); })) objetivo = 'En ejecución';
+  if (alm.movimientos.some(function (m) { return /^Salida al área técnica|^Ingreso al laboratorio|^Registro en sitio|^Envío al tercero/.test(String(m.evento)); })) objetivo = 'En ejecución';
   if (completo && listos === n) objetivo = 'Resultados emitidos';
   if (completo && desp === n) objetivo = 'Entregada';
   var resumen = n + (esperado ? ' de ' + esperado : '') + ' equipo(s) recibidos · ' + listos + ' con retorno · ' + desp + ' despachados' + (!completo ? ' · faltan ' + (esperado - n) + ' por recibir' : '');
@@ -1807,7 +1807,7 @@ function ventasCambiarEstado(id, nuevo, extra) { seguridadRPC_();
       if (s0 && VENTAS_ESTADOS_ALMACEN.indexOf(nuevo) > -1) {
         var r0 = ventasInfoRuta_(s0);
         if (r0.almacenActivo && r0.ruta !== 'tercero-sitio')
-          throw new Error('«' + nuevo + '» lo registra el Almacén con sus movimientos (recepción, salida al área técnica, retorno y despacho) de la ' + (s0.NUM_OT || 'OT') + '. Ventas programa la entrega de los equipos y factura cuando el Almacén confirma el despacho.');
+          throw new Error('«' + nuevo + '» lo registra el Almacén con sus movimientos (recepción, ingreso al laboratorio, retorno y despacho) de la ' + (s0.NUM_OT || 'OT') + '. Ventas programa la entrega de los equipos y factura cuando el Almacén confirma el despacho.');
       }
       return ventasCambiarEstado_(id, nuevo, extra);
     });
@@ -3759,6 +3759,98 @@ function ventasPendientesAlmacen(usuario) { seguridadRPC_();
   } catch (e) {
     return JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) });
   }
+}
+
+/* ================== LIMPIEZA DE OT DE PRUEBA (se ejecuta solo desde el editor) ================== */
+// Borra TODA la trazabilidad de las OT indicadas en Ventas y en el Almacén, para volver a cargarlas desde Drive:
+// solicitudes, equipos, FO-004, conformidad, revisiones, tercerizados, línea de tiempo, versiones, postventa,
+// recepciones, equipos del almacén, movimientos y actas de entrega. Antes de borrar copia cada fila en la hoja
+// «RESPALDO_LIMPIEZA_OT» (fecha, hoja y datos), para poder recuperarla. No toca los registros importados de Drive
+// ni los archivos de Drive. Las cotizaciones unidas quedan sueltas y en «Aceptada», para volver a usarlas.
+//   1. Ejecuta  simularLimpiezaOT054y055   → en el registro verás lo que se borraría, sin borrar nada.
+//   2. Ejecuta  limpiarOT054y055           → borra (con respaldo).
+var VENTAS_OT_LIMPIAR = ['OT054-26', 'OT055-26'];
+function simularLimpiezaOT054y055() { return ventasLimpiarOTs_(VENTAS_OT_LIMPIAR, true); }
+function limpiarOT054y055() {
+  // Una sola vez: después se importan las OT reales con el mismo número y no deben borrarse
+  var pr = PropertiesService.getScriptProperties();
+  if (pr.getProperty('VENTAS_LIMPIEZA_OT054_055')) throw new Error('La limpieza de las OT 054 y 055 ya se hizo el ' + pr.getProperty('VENTAS_LIMPIEZA_OT054_055') + '. No se repite para no borrar las OT reales importadas de Drive.');
+  var r = ventasLimpiarOTs_(VENTAS_OT_LIMPIAR, false);
+  pr.setProperty('VENTAS_LIMPIEZA_OT054_055', new Date().toISOString());
+  return r;
+}
+function ventasLimpiarOTs_(ots, simular) {
+  if (typeof RPC_ !== 'undefined' && RPC_.activo) throw new Error('La limpieza solo se ejecuta desde el editor de Apps Script.');
+  var marca = typeof IMP_DRIVE_MARCA !== 'undefined' ? IMP_DRIVE_MARCA : '[Importado de Drive]';
+  var claves = ots.map(ventasClaveOT_), log = [], respaldo = [];
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var ahora = ventasAhora_();
+    var guardar = function (hoja, sh, fila) { respaldo.push([ahora, hoja, JSON.stringify(sh.getRange(fila, 1, 1, sh.getLastColumn()).getValues()[0])]); };
+    var borrar = function (hoja, sh, filas) {
+      filas = filas.filter(function (f, i, a) { return a.indexOf(f) === i; }).sort(function (a, b) { return b - a; });
+      log.push(hoja + ': ' + filas.length + ' fila(s)');
+      if (simular || !filas.length) return;
+      filas.forEach(function (f) { guardar(hoja, sh, f); });
+      if (sh.getMaxRows() - filas.length <= 1) sh.insertRowsAfter(sh.getMaxRows(), 1);
+      filas.forEach(function (f) { sh.deleteRow(f); });
+    };
+    // ---- Ventas
+    var sols = ventasLeer_('SOLICITUDES').filter(function (s) {
+      return s.NUM_OT && claves.indexOf(ventasClaveOT_(s.NUM_OT)) !== -1 && String(s.OBSERVACIONES || '').indexOf(marca) !== 0;
+    });
+    var ids = sols.map(function (s) { return String(s.ID); });
+    log.push('Solicitudes de Ventas: ' + (sols.map(function (s) { return s.ID + ' (' + s.NUM_OT + ', ' + s.CLIENTE + ')'; }).join(', ') || 'ninguna'));
+    ['EQUIPOS', 'REVISION', 'CONFORMIDAD', 'TERCERIZADOS', 'HISTORIAL', 'VERSIONES', 'FO004'].forEach(function (k) {
+      if (!ventasSS_().getSheetByName(VENTAS_HOJAS[k].nombre)) return;
+      borrar(VENTAS_HOJAS[k].nombre, ventasHoja_(k), ventasLeer_(k).filter(function (r) { return ids.indexOf(String(r.ID_SOLICITUD)) !== -1; }).map(function (r) { return r._fila; }));
+    });
+    if (ventasSS_().getSheetByName(VENTAS_HOJAS.POSTVENTA.nombre)) {
+      var pvBorrar = [];
+      ventasLeer_('POSTVENTA').forEach(function (p) {
+        var l = String(p.ID_SOLICITUDES || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+        var resto = l.filter(function (x) { return ids.indexOf(x) === -1; });
+        if (resto.length === l.length) return;
+        if (!resto.length) pvBorrar.push(p._fila);
+        else { log.push('Postventa ' + p.ID_POST + ': se quitan ' + (l.length - resto.length) + ' solicitud(es)'); if (!simular) ventasActualizarFila_('POSTVENTA', p._fila, { ID_SOLICITUDES: resto.join(', ') }); }
+      });
+      borrar(VENTAS_HOJAS.POSTVENTA.nombre, ventasHoja_('POSTVENTA'), pvBorrar);
+    }
+    if (ventasSS_().getSheetByName(VENTAS_HOJAS.COTIZACIONES.nombre)) ventasLeer_('COTIZACIONES').forEach(function (c) {
+      if (ids.indexOf(String(c.ID_SOLICITUD)) === -1) return;
+      log.push('Cotización ' + c.NUMERO + ': queda suelta y en «Aceptada»');
+      if (!simular) ventasActualizarFila_('COTIZACIONES', c._fila, { ID_SOLICITUD: '', ESTADO: 'Aceptada', F_ACTUALIZACION: ahora });
+    });
+    borrar(VENTAS_HOJAS.SOLICITUDES.nombre, ventasHoja_('SOLICITUDES'), sols.map(function (s) { return s._fila; }));
+    // ---- Almacén
+    if (typeof almLeer === 'function' && typeof almHoja === 'function' && typeof ALM_ID_HOJA !== 'undefined') {
+      var ss = SpreadsheetApp.openById(ALM_ID_HOJA);
+      var deOT = function (ot) { return claves.indexOf(ventasClaveOT_(ot)) !== -1; };
+      var eqs = almLeer(ss, 'eq').filter(function (e) { return deOT(e.ot) && String(e.observaciones || '').indexOf(marca) !== 0; });
+      var items = eqs.map(function (e) { return Number(e.item); });
+      log.push('Equipos del almacén: ' + (eqs.map(function (e) { return e.codigoInterno + ' (' + e.ot + ')'; }).join(', ') || 'ninguno'));
+      var recIds = eqs.map(function (e) { return e.recepcion; });
+      var recs = almLeer(ss, 'rec').filter(function (r) { return deOT(r.ot) && (recIds.indexOf(r.id) !== -1 || String(r.observaciones || '').indexOf(marca) !== 0); });
+      var actas = almLeer(ss, 'acta').filter(function (a) {
+        var it = (a.items || []).map(function (i) { return Number(i.item); });
+        return it.length && it.every(function (n) { return items.indexOf(n) !== -1; });
+      });
+      var actaIds = actas.map(function (a) { return a.id; });
+      var movs = almLeer(ss, 'mov').filter(function (m) { return items.indexOf(Number(m.item)) !== -1 || actaIds.indexOf(m.ref) !== -1; });
+      borrar(ALM_HOJAS.mov.nombre, almHoja(ss, 'mov'), movs.map(function (m) { return m._fila; }));
+      borrar(ALM_HOJAS.acta.nombre, almHoja(ss, 'acta'), actas.map(function (a) { return a._fila; }));
+      borrar(ALM_HOJAS.eq.nombre, almHoja(ss, 'eq'), eqs.map(function (e) { return e._fila; }));
+      borrar(ALM_HOJAS.rec.nombre, almHoja(ss, 'rec'), recs.map(function (r) { return r._fila; }));
+    } else log.push('Almacén: no está en el proyecto (no se borra nada allí)');
+    if (!simular && respaldo.length) {
+      var hr = ventasSS_().getSheetByName('RESPALDO_LIMPIEZA_OT') || ventasSS_().insertSheet('RESPALDO_LIMPIEZA_OT');
+      if (hr.getLastRow() === 0) hr.appendRow(['FECHA', 'HOJA', 'FILA (JSON)']);
+      hr.getRange(hr.getLastRow() + 1, 1, respaldo.length, 3).setValues(respaldo);
+    }
+    var txt = (simular ? 'SIMULACIÓN (no se borró nada)' : 'LIMPIEZA HECHA (respaldo en la hoja RESPALDO_LIMPIEZA_OT)') + ' · OT ' + ots.join(', ') + '\n' + log.join('\n');
+    Logger.log(txt);
+    return txt;
+  } finally { lock.releaseLock(); }
 }
 
 /* ============================ ENTRADA DESDE EL PORTAL =============================== */
