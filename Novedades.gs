@@ -367,7 +367,11 @@ const NOV_INICIALES = [
     { titulo: "Responder primero", texto: "Mientras no se responda «El servicio solicitado ha sido tercerizado a Imcolmetric S.A.S.» (SI / NO), el resto del formato queda bloqueado.",
       porque: "Esa respuesta define a quién se emiten los certificados y la facturación.", paraque: "Para que nunca quede sin diligenciar." },
     { titulo: "Soporte obligatorio", texto: "Cuando el cliente acepta con la solicitud GCV-FO-004, hay que adjuntar el formato diligenciado que envió (PDF o Excel); sin él la solicitud no se registra. Ya no dice «firmado», porque el cliente no lo firma.",
-      porque: "El GCV-FO-004 diligenciado es la evidencia de la aceptación.", paraque: "Para que toda solicitud tenga su soporte." }] }
+      porque: "El GCV-FO-004 diligenciado es la evidencia de la aceptación.", paraque: "Para que toda solicitud tenga su soporte." }] },
+  { clave: "2026-12-conformidad-nota-corta", modulo: "ven", titulo: "Conformidad: nota más corta", tipo: "Mejora",
+    resumen: "Debajo de las reglas de decisión queda una sola línea: la declaración de conformidad se aplica únicamente si el cliente la solicitó en el GCV-FO-004.", pasos: [
+    { titulo: "Nota", texto: "Se reemplazó el párrafo largo bajo las condiciones de las reglas de decisión por: «La declaración de conformidad se aplica únicamente si el cliente la solicitó en el formato GCV-FO-004».",
+      porque: "El texto anterior repetía lo que ya dicen las condiciones.", paraque: "Para leer el formulario más rápido." }] }
 ];
 const NOV_IR_A = { cap: "Capacitación", sol: "Solicitud Documental", gd: "Gestión Documental", doc: "Documentos SGC", gh: "Gestión Humana",
   ind: "Indicadores", aud: "Auditoría", nc: "Acciones Correctivas", op: "Acciones de Mejora", cam: "Gestión del Cambio", mr: "Matriz de Riesgos",

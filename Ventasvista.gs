@@ -696,9 +696,7 @@ function confEditor(cont, c, reglas){
   var f = function(){
     var s = val(cont + '-sol'), r = val(cont + '-regla'), h = '';
     $(cont + '-norma').disabled = $(cont + '-regla').disabled = s !== 'SÍ';
-    if (s === 'SÍ') h = reglasCondiciones(reglas || CAT.reglas, r) + '<p class="ayuda">La declaración de conformidad se aplica cuando la solicita el cliente: debe definir bajo qué especificación o norma se realizará y la regla de decisión que desea aplicar, e informarlo al laboratorio en el GCV-FO-004 Solicitud de calibración de equipos. ' +
-      'ILAC G8:09/2019 (7 y figura 7): la regla se acuerda y documenta antes de iniciar el trabajo (ISO/IEC 17025, 7.1.3) y se informa en el certificado (7.8.6.2). Si la norma o la reglamentación aplicable ya fija la regla (p. ej. OIML R76 para pesaje), se aplica esa. ' +
-      'TL = límite de tolerancia (EMP o especificación) · AL = límite de aceptación · w = zona de seguridad · U = incertidumbre expandida al 95 % (k = 2).</p>';
+    if (s === 'SÍ') h = reglasCondiciones(reglas || CAT.reglas, r) + '<p class="ayuda">La declaración de conformidad se aplica únicamente si el cliente la solicitó en el formato GCV-FO-004.</p>';
     else h = '<p class="ayuda">Sin declaración de conformidad, el certificado informa el resultado de la medición y su incertidumbre (ILAC G8:09/2019, figura 7).</p>';
     if (c.ADVERTENCIAS) h += '<div class="aviso ' + (c.VALIDACION === 'NO CUMPLE' ? 'err' : 'adv') + '">Validación: <b>' + esc(c.VALIDACION) + '</b><br>' + esc(c.ADVERTENCIAS) + '</div>';
     $(cont + '-av').innerHTML = h;
