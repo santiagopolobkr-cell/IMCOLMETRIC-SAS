@@ -27,7 +27,8 @@ function importarDesdeDrive() { return impDriveEjecutar_(false); }
 // ------------------------------------------------------------
 // OT NUEVAS EN DRIVE (diciembre 2026): OT-054-26 (SC-0054) y OT-055-26 (SC-0055, cotización 2026-0093), de Discolmets.
 // Se importan solas, aunque la importación general ya se haya hecho y limpiado:
-//   0. Primero borra las OT 054 y 055 de prueba con  limpiarOT054y055  (Ventas.gs).
+//   0. PRIMERO borra las OT 054 y 055 de prueba con  limpiarOT054y055  (Ventas.gs). Si se importa antes, la importación
+//      encuentra las de prueba (misma OT) y las completa en lugar de crear las reales.
 //   1. Ejecuta  simularImportarOTsNuevas  → en el registro verás lo que se va a crear.
 //   2. Ejecuta  importarOTsNuevas         → crea en Ventas y en el Almacén solo esas OT (y une la cotización 2026-0093).
 //   3. Ejecuta  limpiarTextosImportacion  → deja sus textos igual que el resto del histórico.
@@ -35,6 +36,7 @@ function importarDesdeDrive() { return impDriveEjecutar_(false); }
 const IMP_OTS_NUEVAS = ["OT-054-26", "OT-055-26"];
 function simularImportarOTsNuevas() { return impDriveEjecutar_(true, IMP_OTS_NUEVAS); }
 function importarOTsNuevas() {
+  if (!PropertiesService.getScriptProperties().getProperty("VENTAS_LIMPIEZA_OT054_055")) throw new Error("Primero ejecuta limpiarOT054y055 (Ventas.gs): borra las OT 054 y 055 de prueba para que se importen las reales.");
   const r = impDriveEjecutar_(false, IMP_OTS_NUEVAS);
   // La cotización del módulo (GCV-FO-003) queda unida a la solicitud importada de su OT
   try {

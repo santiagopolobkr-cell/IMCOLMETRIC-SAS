@@ -3770,8 +3770,10 @@ function ventasPendientesAlmacen(usuario) { seguridadRPC_();
 // Borra TODA la trazabilidad de las OT indicadas en Ventas y en el Almacén, para volver a cargarlas desde Drive:
 // solicitudes, equipos, FO-004, conformidad, revisiones, tercerizados, línea de tiempo, versiones, postventa,
 // recepciones, equipos del almacén, movimientos y actas de entrega. Antes de borrar copia cada fila en la hoja
-// «RESPALDO_LIMPIEZA_OT» (fecha, hoja y datos), para poder recuperarla. No toca los registros importados de Drive
-// ni los archivos de Drive. Las cotizaciones unidas quedan sueltas y en «Aceptada», para volver a usarlas.
+// «RESPALDO_LIMPIEZA_OT» (fecha, hoja y datos), para poder recuperarla. Borra también lo que una importación haya
+// dejado de esas OT (se vuelven a importar limpias después). No toca los archivos de Drive. Las cotizaciones unidas
+// quedan sueltas y en «Aceptada», para volver a usarlas.
+// Orden: 1) limpiarOT054y055  2) importarOTsNuevas (ImportarDrive.gs)  3) limpiarTextosImportacion.
 //   1. Ejecuta  simularLimpiezaOT054y055   → en el registro verás lo que se borraría, sin borrar nada.
 //   2. Ejecuta  limpiarOT054y055           → borra (con respaldo).
 var VENTAS_OT_LIMPIAR = ['OT054-26', 'OT055-26'];
@@ -3802,7 +3804,7 @@ function ventasLimpiarOTs_(ots, simular) {
     };
     // ---- Ventas
     var sols = ventasLeer_('SOLICITUDES').filter(function (s) {
-      return s.NUM_OT && claves.indexOf(ventasClaveOT_(s.NUM_OT)) !== -1 && String(s.OBSERVACIONES || '').indexOf(marca) !== 0;
+      return s.NUM_OT && claves.indexOf(ventasClaveOT_(s.NUM_OT)) !== -1;
     });
     var ids = sols.map(function (s) { return String(s.ID); });
     log.push('Solicitudes de Ventas: ' + (sols.map(function (s) { return s.ID + ' (' + s.NUM_OT + ', ' + s.CLIENTE + ')'; }).join(', ') || 'ninguna'));
@@ -3831,11 +3833,11 @@ function ventasLimpiarOTs_(ots, simular) {
     if (typeof almLeer === 'function' && typeof almHoja === 'function' && typeof ALM_ID_HOJA !== 'undefined') {
       var ss = SpreadsheetApp.openById(ALM_ID_HOJA);
       var deOT = function (ot) { return claves.indexOf(ventasClaveOT_(ot)) !== -1; };
-      var eqs = almLeer(ss, 'eq').filter(function (e) { return deOT(e.ot) && String(e.observaciones || '').indexOf(marca) !== 0; });
+      var eqs = almLeer(ss, 'eq').filter(function (e) { return deOT(e.ot); });
       var items = eqs.map(function (e) { return Number(e.item); });
       log.push('Equipos del almacén: ' + (eqs.map(function (e) { return e.codigoInterno + ' (' + e.ot + ')'; }).join(', ') || 'ninguno'));
       var recIds = eqs.map(function (e) { return e.recepcion; });
-      var recs = almLeer(ss, 'rec').filter(function (r) { return deOT(r.ot) && (recIds.indexOf(r.id) !== -1 || String(r.observaciones || '').indexOf(marca) !== 0); });
+      var recs = almLeer(ss, 'rec').filter(function (r) { return deOT(r.ot) || recIds.indexOf(r.id) !== -1; });
       var actas = almLeer(ss, 'acta').filter(function (a) {
         var it = (a.items || []).map(function (i) { return Number(i.item); });
         return it.length && it.every(function (n) { return items.indexOf(n) !== -1; });
