@@ -974,6 +974,12 @@ function ventasListarContratos(nit) { seguridadRPC_();
   });
 }
 // Crea o actualiza un contrato (por su número). El cliente debe existir.
+// ¿El contrato está registrado para el cliente? (sin registro, se exige el soporte real del contrato)
+function ventasContratoRegistrado_(num, nit) {
+  var kk = ventasClaveContrato_(num), kn = ventasClaveNit_(nit);
+  if (!kk) return null;
+  return ventasLeer_('CONTRATOS').filter(function (x) { return ventasClaveContrato_(x.NUM_CONTRATO) === kk && (!kn || ventasClaveNit_(x.CLIENTE_NIT) === kn); })[0] || null;
+}
 function ventasGuardarContrato_(k, clientes) {
   var num = String(k.NUM_CONTRATO || '').trim();
   if (!num) throw new Error('Indique el número del contrato.');
@@ -1282,7 +1288,15 @@ function ventasAvanceAlmacen_(s) {
   if (completo && listos === n) objetivo = 'Resultados emitidos';
   if (completo && desp === n) objetivo = 'Entregada';
   var resumen = n + (esperado ? ' de ' + esperado : '') + ' equipo(s) recibidos · ' + listos + ' con retorno · ' + desp + ' despachados' + (!completo ? ' · faltan ' + (esperado - n) + ' por recibir' : '');
-  return { objetivo: objetivo, resumen: resumen, recibidos: n, esperado: esperado, listos: listos, despachados: desp };
+  // Seguimiento de la ejecución por equipo (sub-ventana del hito «Ejecución»)
+  var etapas = { almacen: cuenta(['En almacén']), laboratorio: cuenta(['En área técnica']), tercero: cuenta(['En tercero']), sitio: cuenta(['En sitio']),
+    despacho: cuenta(['Listo para despacho']), despachado: desp };
+  var detalle = eqs.map(function (e) {
+    return { item: e.item, codigoInterno: e.codigoInterno, equipo: e.equipo, marca: e.marca, modelo: e.modelo, serie: e.serie || e.identificacion, inventario: e.inventario,
+      magnitud: e.magnitud, situacion: e.situacion, ubicacion: e.ubicacion, certificado: e.certificado, fechaRecepcion: e.fechaRecepcion, fechaActividad: e.fechaActividad,
+      responsable: e.responsable, fechaDevolucion: e.fechaDevolucion, fechaSalida: e.fechaSalida, acta: e.acta, estadoFisico: e.estadoFisico };
+  }).sort(function (a, b) { return String(a.codigoInterno).localeCompare(String(b.codigoInterno), 'es', { numeric: true }); });
+  return { objetivo: objetivo, resumen: resumen, recibidos: n, esperado: esperado, listos: listos, despachados: desp, etapas: etapas, detalle: detalle };
 }
 
 
@@ -1319,6 +1333,10 @@ function ventasCrearSolicitud(datos) { seguridadRPC_();
       if (!k && datos.fo004 && String(datos.fo004.NUM_COTIZACION || '').trim() && VENTAS_MEDIOS_ACEPTACION.indexOf(acep0.MEDIO) > 1 &&
         !String(acep0.NUMERO || '').trim() && !(datos.soporteAceptacion && datos.soporteAceptacion.base64))
         throw new Error('Indique el número o adjunte el soporte de la aceptación (' + acep0.MEDIO + ').');
+      if (!k && numCot0 && acep0.MEDIO === 'Contrato' && String(acep0.NUMERO || '').trim() && !ventasContratoRegistrado_(acep0.NUMERO, c.NIT) && !(datos.soporteAceptacion && datos.soporteAceptacion.base64))
+        throw new Error('El contrato «' + String(acep0.NUMERO).trim() + '» no está registrado para este cliente: adjunte el soporte real del contrato (PDF o imagen). Con el soporte se registra en Clientes → Contratos.');
+      if (k && k.TIPO !== 'Orden de servicio' && !ventasContratoRegistrado_(k.NUMERO, c.NIT) && !(datos.soporteContrato && datos.soporteContrato.base64))
+        throw new Error('El contrato «' + String(k.NUMERO || '').trim() + '» no está registrado para este cliente: adjunte el soporte real del contrato (PDF o imagen) para registrarlo.');
       if (datos.fo004 && !ventasCorreoOk_(datos.fo004.CORREO_CERTIFICADO)) throw new Error('El correo de emisión del certificado no es válido.');
       if (k) {
         if (VENTAS_CFG.TIPOS_CONTRATO.indexOf(k.TIPO) === -1) throw new Error('Seleccione el tipo de contrato (contrato privado, contrato público u orden de servicio).');
@@ -1353,7 +1371,7 @@ function ventasCrearSolicitud(datos) { seguridadRPC_();
           k.TIPO = reg0.TIPO || k.TIPO; k.NUMERO = reg0.NUM_CONTRATO;
         } else {
           ventasGuardarContrato_({ NUM_CONTRATO: k.NUMERO, CLIENTE_NIT: cli.NIT, TIPO: k.TIPO, ESTADO: 'Vigente',
-            OBSERVACIONES: 'Registrado automáticamente desde una orden de servicio.' }, clientes);
+            OBSERVACIONES: 'Registrado desde una orden de servicio, con el soporte del contrato adjunto.' }, clientes);
         }
       }
       var id = ventasNuevoConsecutivo_();
@@ -1386,6 +1404,7 @@ function ventasCrearSolicitud(datos) { seguridadRPC_();
         reg.URL_SOLICITUD_CLIENTE = ventasGuardarAdjuntoSolicitud_(id, datos.adjunto);
       }
       ventasInsertar_('SOLICITUDES', reg);
+      if (k && datos.soporteContrato && datos.soporteContrato.base64) ventasAgregarSoporte_(id, datos.soporteContrato, k.TIPO + ' N° ' + reg.NUM_CONTRATO);
       ventasGuardarEquipos_(id, datos.equipos || []);
       ventasRecalcularTotales_(id);
       if (k) {
@@ -1477,6 +1496,9 @@ function ventasDetalle(id) { seguridadRPC_();
     s.SIGUIENTES = VENTAS_TRANSICIONES[s.ESTADO] || [];
     s.TRABAJO_INICIADO = VENTAS_ESTADOS_TRABAJO_INICIADO.indexOf(s.ESTADO) > -1;
     s.RUTA = ventasInfoRuta_(s);
+    // Con el Almacén activo, Ventas no avanza a En ejecución / Resultados / Entregada: esas opciones no se muestran
+    if (s.RUTA && s.RUTA.almacenActivo && s.RUTA.ruta !== 'tercero-sitio')
+      s.SIGUIENTES = s.SIGUIENTES.filter(function (x) { return VENTAS_ESTADOS_ALMACEN.indexOf(x) === -1; });
     if (!s.NUM_OT) {
       var pSC = s.CONSECUTIVO_FO004 && !ventasSCAntigua_(s.CONSECUTIVO_FO004) ? ventasPartesSC_(s.CONSECUTIVO_FO004) : null;
       s.OT_PREVISTA = pSC ? ventasOTDeN_(pSC.n, pSC.anio) : '';
@@ -2786,6 +2808,9 @@ function ventasLeerSolicitudArchivo(base64, mime, nombre) { seguridadRPC_();
       'Devuelve SOLO un JSON con la forma {"TIPO_DOCUMENTO":"","cliente":{"NIT":"","NOMBRE":"","CONTACTO":"","TELEFONO":"","CORREO":"","CIUDAD":"","DIRECCION":""},' +
       '"FECHA":"","NUM_SC":"","NUM_COTIZACION":"","NUM_OT":"","TERCERIZADO_A_IMC":"","CONFORMIDAD":{"SOLICITA":"","NORMA":"","REGLA":""},' +
       '"REFERENCIA":"","LUGAR":"","NUM_CONTRATO":"","ORDEN_SERVICIO":"","OBSERVACIONES":"",' +
+      '"ENTREGA":{"MISMA_DIRECCION":"","NOMBRE":"","DIRECCION":"","CIUDAD":"","TELEFONO":"","CORREO":""},' +
+      '"SITIO":{"CONTACTO":"","DIRECCION":"","TELEFONO":"","CORREO":""},' +
+      '"FACTURACION":{"NOMBRE":"","NIT":"","TELEFONO":"","CORREO":"","CIERRE_CONTABLE":""},' +
       '"equipos":[{"MAGNITUD":"","EQUIPO":"","MARCA":"","MODELO":"","SERIE":"","CODIGO_INVENTARIO":"","UBICACION":"","RANGO":"","PUNTOS_CALIBRACION":"","CANTIDAD":1}]}. ' +
       'Reglas: TIPO_DOCUMENTO es "SC" si es el formato GCV-FO-004 de solicitud de calibración, o "SOLICITUD" en otro caso; ' +
       'el cliente es quien solicita el servicio (NO es IMCOLMETRIC); en la SC el cliente es el de "Nombre o razón social a quién se le emitirá el certificado" y el NIT el de facturación; ' +
@@ -2797,6 +2822,8 @@ function ventasLeerSolicitudArchivo(base64, mime, nombre) { seguridadRPC_();
       'REFERENCIA es un asunto corto de lo que pide (p. ej. "Calibración de 5 termohigrómetros"); LUGAR es "Instalaciones del laboratorio" o "En sitio" (si piden el servicio en sus instalaciones) o vacío; ' +
       'si los equipos no vienen en la tabla de equipos pero sí en una orden de compra u orden de servicio adjunta, tómalos de allí (descripción y cantidad); ' +
       'NUM_CONTRATO solo si menciona un contrato; ORDEN_SERVICIO solo si el documento es o cita una orden de servicio del cliente; OBSERVACIONES: requisitos especiales, plazos o condiciones que pida el cliente (máximo 300 caracteres); ' +
+      'ENTREGA es la sección "Información para entrega de certificados" (MISMA_DIRECCION "SI", "NO" o "N/A" según "Es la misma dirección de la calibración en sitio"; CORREO el "Correo de emisión de certificado"); ' +
+      'SITIO es la sección "Información para calibración en sitio"; FACTURACION es la sección "Datos para facturación" (CIERRE_CONTABLE en formato AAAA-MM-DD); ' +
       'MAGNITUD debe ser una de: ' + Object.keys(VENTAS_CFG.MAGNITUDES).join(', ') + ' (use "Otra" si no corresponde, o vacío si no se sabe); ' +
       'una fila por equipo, o CANTIDAD si piden varios iguales sin serie; deja vacío ("") lo que no aparezca, no inventes datos.';
     var d = ventasGeminiLeer_(base64, mime, prompt, nombre) || {};
@@ -2807,6 +2834,19 @@ function ventasLeerSolicitudArchivo(base64, mime, nombre) { seguridadRPC_();
 /** Para el GCV-FO-004 en Excel (leído en el navegador): prepara la SC igual que si viniera del PDF. */
 function ventasPrepararSolicitud(d) { seguridadRPC_();
   return ventasRespuesta_(function () { return ventasEnriquecerSolicitud_(d || {}); });
+}
+// Secciones del GCV-FO-004 (entrega, sitio, facturación): solo texto; «N/A», «N/R» y guiones se dejan vacíos
+function ventasSecFO004_(o, claves) {
+  o = o || {};
+  var r = {};
+  claves.forEach(function (k) {
+    var v = String(o[k] === null || o[k] === undefined ? '' : o[k]).replace(/[\t\r\n]+/g, ' ').trim();
+    if (k === 'MISMA_DIRECCION') v = /^n\s*\/?\s*a$/i.test(v) ? 'N/A' : (/^s/i.test(v) ? 'SI' : (/^n/i.test(v) ? 'NO' : ''));
+    else if (/^(n\s*\/?\s*[ar]|-+|ninguno)$/i.test(v)) v = '';
+    if (k === 'CIERRE_CONTABLE' && v) v = ventasFmt_(v);
+    r[k] = v;
+  });
+  return r;
 }
 // Normaliza lo leído y agrega lo que ya se sabe: cliente registrado o parecido, contratos, a qué cotización/OT va la SC y el alcance sugerido
 function ventasEnriquecerSolicitud_(d) {
@@ -2837,6 +2877,9 @@ function ventasEnriquecerSolicitud_(d) {
     CONFORMIDAD: { SOLICITA: sn(conf.SOLICITA), NORMA: t(conf.NORMA), REGLA: ventasReglaFO004_(t(conf.REGLA)) },
     REFERENCIA: t(d.REFERENCIA), LUGAR: lugar, NUM_CONTRATO: t(d.NUM_CONTRATO), ORDEN_SERVICIO: t(d.ORDEN_SERVICIO),
     OBSERVACIONES: t(d.OBSERVACIONES).slice(0, 500), equipos: equipos,
+    ENTREGA: ventasSecFO004_(d.ENTREGA, ['MISMA_DIRECCION', 'NOMBRE', 'DIRECCION', 'CIUDAD', 'TELEFONO', 'CORREO']),
+    SITIO: ventasSecFO004_(d.SITIO, ['CONTACTO', 'DIRECCION', 'TELEFONO', 'CORREO']),
+    FACTURACION: ventasSecFO004_(d.FACTURACION, ['NOMBRE', 'NIT', 'TELEFONO', 'CORREO', 'CIERRE_CONTABLE']),
     mismoNit: sim.mismoNit, parecidos: sim.parecidos, contratos: contratos, alcance: ventasSugerirAlcance_(equipos, lugar) };
   if (tipo === 'SC') {
     // GCV-PR-001 5.6/5.7: la SC llega después de la cotización aceptada (o del contrato): se amarra a esa solicitud / OT
@@ -3619,6 +3662,13 @@ function ventasAceptarConFO004_(id, acep, adj) {
   var medio = VENTAS_MEDIOS_ACEPTACION.indexOf(acep.MEDIO) > 0 ? acep.MEDIO : VENTAS_MEDIOS_ACEPTACION[0], sinFO = medio !== VENTAS_MEDIOS_ACEPTACION[0];
   var numAc = String(acep.NUMERO || '').trim();
   if (sinFO && medio !== 'Verbal' && !numAc && !(adj && adj.base64)) throw new Error('Indique el número o adjunte el soporte de la aceptación (' + medio + ').');
+  // Contrato no registrado: se exige el soporte real y con él se registra en Clientes → Contratos
+  var kReg = medio === 'Contrato' && numAc ? ventasContratoRegistrado_(numAc, s.CLIENTE_NIT) : null;
+  if (medio === 'Contrato' && numAc && !kReg) {
+    if (!(adj && adj.base64)) throw new Error('El contrato «' + numAc + '» no está registrado para ' + s.CLIENTE + ': adjunte el soporte real del contrato (PDF o imagen).');
+    ventasGuardarContrato_({ NUM_CONTRATO: numAc, CLIENTE_NIT: s.CLIENTE_NIT, TIPO: 'Contrato privado', ESTADO: 'Vigente',
+      OBSERVACIONES: 'Registrado con la aceptación de la cotización ' + cot + ' (soporte en la solicitud ' + id + ').' });
+  } else if (kReg) numAc = kReg.NUM_CONTRATO;
   var hoy = ventasAhora_(), sq = ventasAsignarSecuencia_(s);
   var c = { ESTADO: 'Solicitud de calibración recibida', TIPO_CIERRE: 'Venta', F_ACEPTADA: s.F_ACEPTADA || hoy, F_CIERRE: s.F_CIERRE || hoy,
     F_SOLICITUD_CAL: hoy, F_COTIZADA: s.F_COTIZADA || hoy,

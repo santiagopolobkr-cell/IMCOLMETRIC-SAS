@@ -125,6 +125,7 @@ function ventasVistaHtml_() {
   .hito:before{content:"";position:absolute;top:5px;left:50%;width:10px;height:10px;border-radius:50%;background:#cfd7e0;transform:translateX(-50%)}
   .hito.hecho:before{background:var(--verde)}.hito.hecho{color:var(--texto)}
   .hito b{display:block;font-size:11px}
+  .hito-alm{display:inline-block;margin-top:2px;font-size:10px;font-weight:600;color:#1f6fb2;text-decoration:none;background:#eaf2fb;border-radius:8px;padding:1px 6px}.hito-alm:hover{background:#d6e7f8}
   .acciones{display:flex;gap:6px;flex-wrap:wrap}
   /* KPI */
   .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-bottom:12px}
@@ -159,6 +160,7 @@ function ventasVistaHtml_() {
   a{color:var(--azul2)}
   .hito.vencido:before{background:var(--rojo)!important}.hito.vencido b{color:var(--rojo)}
   .ns-bloq{opacity:.45;pointer-events:none;filter:grayscale(.4);user-select:none}
+  .ns-auto input{background:#eef4fb;color:#334155}
 </style>
 </head>
 <body>
@@ -206,6 +208,7 @@ function ventasVistaHtml_() {
         <label class="campo req"><span>N° de contrato</span><input id="ns-knum" list="dl-contratos" placeholder="Ej.: CT-045-2026"></label>
         <label class="campo"><span>N° orden de servicio del cliente</span><input id="ns-kos" placeholder="Opcional"></label>
         <label class="campo"><span>Llegada de los equipos</span><input type="date" id="ns-kllegada"></label>
+        <label class="campo col2" id="ns-ksoporte-l"><span>Soporte del contrato (obligatorio si el contrato no está registrado)</span><input type="file" id="ns-ksoporte" accept=".pdf,image/*,.doc,.docx"></label>
         <div class="aviso info col4">La revisión de requisitos y la aceptación se hicieron al firmar el contrato, por eso no se genera cotización (GCV-FO-003). La orden de trabajo (OT) usará el número del contrato como referencia (5.7) y el Almacén podrá recibir los equipos con esa OT.</div>
       </div>
       <datalist id="dl-contratos"></datalist>
@@ -238,7 +241,7 @@ function ventasVistaHtml_() {
         <label class="campo"><span>Referencia / asunto</span><input id="ns-ref" placeholder="Ej.: Calibración de termohigrómetros sede norte"></label>
         <label class="campo req col2"><span>¿Cómo aceptó el cliente la cotización?</span><select id="ns-acep" onchange="nsAcep()"></select></label>
         <label class="campo" id="ns-acepnum-l"><span>N° / referencia de la aceptación</span><input id="ns-acepnum" placeholder="N° de orden, contrato o asunto del correo"></label>
-        <label class="campo" id="ns-soporte-l"><span>Soporte de la aceptación</span><input type="file" id="ns-soporte" accept=".pdf,image/*,.xlsx,.xls,.doc,.docx,.msg,.eml"></label>
+        <label class="campo" id="ns-soporte-l"><span>Soporte de la aceptación</span><input type="file" id="ns-soporte" accept=".pdf,image/*,.xlsx,.xls,.doc,.docx,.msg,.eml" onchange="nsAutoLeerFO004()"></label>
         <div class="col4" id="ns-acep-av"></div>
       </div>
     </div>
@@ -261,17 +264,17 @@ function ventasVistaHtml_() {
     <div class="tarjeta">
       <h3>Información para entrega de certificados</h3>
       <div class="grid g4">
-        <label class="campo"><span>Es la misma dirección de la calibración en sitio</span><select id="ns-entmisma" onchange="nsEntrega()"><option value="">-</option><option>SI</option><option>NO</option></select></label>
+        <label class="campo"><span>Es la misma dirección de la calibración en sitio</span><select id="ns-entmisma" onchange="nsEntrega()"><option value="">-</option><option>SI</option><option>NO</option><option>N/A</option></select></label>
         <label class="campo ns-ent"><span>Nombre</span><input id="ns-entnombre"></label>
         <label class="campo ns-ent col2"><span>Dirección</span><input id="ns-entdir"></label>
         <label class="campo ns-ent"><span>Ciudad</span><input id="ns-entciudad"></label>
         <label class="campo ns-ent"><span>Teléfono</span><input id="ns-enttel"></label>
         <label class="campo col2"><span>Correo electrónico · Correo de Emisión de Certificado</span><input id="ns-correocert" type="email" placeholder="Correo al que se envían los certificados"></label>
       </div>
-      <p class="ayuda">Si selecciona «NO», diligencie la información de entrega. Los certificados pueden ser entregados de manera digital o física; esta última tendrá un costo adicional por certificado emitido.</p>
+      <p class="ayuda">«SI»: la entrega y la calibración en sitio usan los datos del cliente (se llenan solos). «NO»: diligencie a mano la entrega y la calibración en sitio. «N/A»: no hay calibración en sitio (esa sección se bloquea); diligencie la entrega. Los certificados pueden ser entregados de manera digital o física; esta última tendrá un costo adicional por certificado emitido.</p>
     </div>
-    <div class="tarjeta">
-      <h3>Información para calibración en sitio</h3>
+    <div class="tarjeta" id="ns-sitio-card">
+      <h3>Información para calibración en sitio <small id="ns-sitio-est" style="font-weight:400;color:var(--gris)"></small></h3>
       <div class="grid g4">
         <label class="campo req"><span>Persona de contacto</span><input id="ns-sitcontacto" placeholder="Quién recibirá los equipos o al personal de IMCOLMETRIC"></label>
         <label class="campo req col2"><span>Dirección</span><input id="ns-sitdir" placeholder="Donde se enviarán los equipos o el personal"></label>
@@ -482,6 +485,7 @@ function sinAcceso(msg){
 }
 function modal(titulo, html, onOk, txtOk){
   $('m-titulo').textContent = titulo; $('m-cuerpo').innerHTML = html;
+  var mm = document.querySelector('#modal .modal'); if (mm) mm.style.width = '';
   var b = $('m-ok'); b.textContent = txtOk || 'Guardar'; b.style.display = onOk ? '' : 'none';
   var cx = document.querySelector('#modal .mf .btn.sec'); if (cx) cx.textContent = onOk ? 'Cancelar' : 'Cerrar';
   b.onclick = function(){ onOk && onOk(); };
@@ -593,16 +597,59 @@ function eqEditor(cont, lista){
 }
 // Exportar / importar el listado de equipos (Excel): se descarga con las filas actuales, se diligencia y se vuelve a cargar
 function eqTitulo(c){ return String(c[1]).replace(/\*$/, '').replace(/^Cant\.$/, 'Cantidad'); }
+var EQ_SERVICIOS = ['Propio', 'Tercerizado'];
+function eqMagnitudes(){ return (CAT.magnitudes || []).filter(function(m){ return m && m !== '-'; }); }
+// ExcelJS escribe las listas desplegables (validación de datos) que SheetJS no escribe
+function eqCargarExcelJS(cb){
+  if (window.ExcelJS) { cb(true); return; }
+  var urls = ['https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js', 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'];
+  var intentar = function(i){
+    if (i >= urls.length) { cargando(false); cb(false); return; }
+    var sc = document.createElement('script'); sc.src = urls[i];
+    sc.onload = function(){ cargando(false); cb(!!window.ExcelJS); }; sc.onerror = function(){ intentar(i + 1); };
+    document.head.appendChild(sc);
+  };
+  cargando(true); intentar(0);
+}
 function eqExportar(cont){
-  imCargarXLSX(function(){
-    var filas = eqLeer(cont), cab = ['Ítem'].concat(EQ_COLS.map(eqTitulo));
-    var datos = [cab].concat((filas.length ? filas : [{}]).map(function(e, i){ return [i + 1].concat(EQ_COLS.map(function(c){ return e[c[0]] === undefined ? '' : e[c[0]]; })); }));
-    var ws = XLSX.utils.aoa_to_sheet(datos), wb = XLSX.utils.book_new();
-    ws['!cols'] = cab.map(function(t){ return { wch: Math.max(10, t.length + 4) }; });
-    XLSX.utils.book_append_sheet(wb, ws, 'Equipos');
-    var ref = (val('ns-cot') || (DET && DET.solicitud && DET.solicitud.ID) || 'solicitud').replace(/[^\w-]+/g, '_');
-    XLSX.writeFile(wb, 'Equipos ' + ref + '.xlsx');
-    toast('Listado exportado (' + Math.max(filas.length, 1) + ' fila(s)). Diligéncielo sin cambiar los títulos y cárguelo con «⬆ Cargar Excel».');
+  var filas = eqLeer(cont), cab = ['Ítem'].concat(EQ_COLS.map(eqTitulo));
+  var datos = (filas.length ? filas : [{}]).map(function(e, i){ return [i + 1].concat(EQ_COLS.map(function(c){ return e[c[0]] === undefined ? '' : e[c[0]]; })); });
+  var ref = (val('ns-cot') || (DET && DET.solicitud && DET.solicitud.ID) || 'solicitud').replace(/[^\w-]+/g, '_'), nombre = 'Equipos ' + ref + '.xlsx';
+  var mags = eqMagnitudes(), aviso = 'Listado exportado (' + Math.max(filas.length, 1) + ' fila(s)). Magnitud y Servicio se eligen de la lista desplegable; no cambie los títulos y cárguelo con «⬆ Cargar Excel».';
+  eqCargarExcelJS(function(ok){
+    if (!ok) {   // Sin ExcelJS: SheetJS con una hoja «Listas» de referencia (la carga valida igual)
+      imCargarXLSX(function(){
+        var ws = XLSX.utils.aoa_to_sheet([cab].concat(datos)), wb = XLSX.utils.book_new();
+        ws['!cols'] = cab.map(function(t){ return { wch: Math.max(10, t.length + 4) }; });
+        XLSX.utils.book_append_sheet(wb, ws, 'Equipos');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Magnitud (use una de estas)', 'Servicio']].concat(mags.map(function(m, i){ return [m, EQ_SERVICIOS[i] || '']; }))), 'Listas');
+        XLSX.writeFile(wb, nombre); toast(aviso);
+      });
+      return;
+    }
+    var wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Equipos'), li = wb.addWorksheet('Listas');
+    li.state = 'veryHidden';
+    mags.forEach(function(m, i){ li.getCell(i + 1, 1).value = m; });
+    EQ_SERVICIOS.forEach(function(m, i){ li.getCell(i + 1, 2).value = m; });
+    ws.addRow(cab); datos.forEach(function(f){ ws.addRow(f); });
+    ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E79' } };
+    ws.views = [{ state: 'frozen', ySplit: 1 }];
+    cab.forEach(function(t, j){ ws.getColumn(j + 1).width = j === 1 ? 34 : Math.max(10, t.length + 4); });
+    var colM = EQ_COLS.map(function(c){ return c[0]; }).indexOf('MAGNITUD') + 2, colS = EQ_COLS.map(function(c){ return c[0]; }).indexOf('TIPO_SERVICIO') + 2;
+    var hasta = Math.max(datos.length + 200, 500);
+    for (var r = 2; r <= hasta; r++) {
+      ws.getCell(r, colM).dataValidation = { type: 'list', allowBlank: true, formulae: ['Listas!$A$1:$A$' + Math.max(mags.length, 1)], showErrorMessage: true, errorStyle: 'stop',
+        errorTitle: 'Magnitud', error: 'Elija la magnitud de la lista (las mismas del módulo de Ventas).', showInputMessage: true, promptTitle: 'Magnitud', prompt: 'Elija de la lista' };
+      ws.getCell(r, colS).dataValidation = { type: 'list', allowBlank: true, formulae: ['Listas!$B$1:$B$2'], showErrorMessage: true, errorStyle: 'stop',
+        errorTitle: 'Servicio', error: 'Servicio: Propio o Tercerizado.', showInputMessage: true, promptTitle: 'Servicio', prompt: 'Propio o Tercerizado' };
+    }
+    wb.xlsx.writeBuffer().then(function(buf){
+      var url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      var a = document.createElement('a'); a.href = url; a.download = nombre; document.body.appendChild(a); a.click();
+      setTimeout(function(){ a.remove(); URL.revokeObjectURL(url); }, 2000);
+      toast(aviso);
+    }, function(e){ toast('No se pudo generar el Excel: ' + (e && e.message ? e.message : e), 'err'); });
   });
 }
 function eqImportar(cont, inp){
@@ -622,18 +669,28 @@ function eqImportar(cont, inp){
           if (m.EQUIPO !== undefined || m.SERIE !== undefined) { h = i; mapa = m; }
         }
         if (h < 0) throw new Error('No se encontraron los títulos (Equipo, Serie…). Use la plantilla de «⬇ Exportar a Excel».');
-        var act = eqLeer(cont), nuevos = 0, llenas = 0;
-        aoa.slice(h + 1).forEach(function(fila){
+        var act = eqLeer(cont), nuevos = 0, llenas = 0, malos = [], pend = [];
+        var mags = eqMagnitudes(), canon = function(v, lista){ var n = nrm(v); return lista.filter(function(m){ return nrm(m) === n; })[0] || ''; };
+        aoa.slice(h + 1).forEach(function(fila, k){
           if (!fila.some(function(v){ return String(v).trim(); })) return;
           var o = {};
           EQ_COLS.forEach(function(c){ if (mapa[c[0]] !== undefined) { var v = String(fila[mapa[c[0]]] || '').trim(); if (v !== '') o[c[0]] = v; } });
+          // Magnitud y Servicio deben ser de la lista del módulo (no texto libre)
+          var fl = 'Fila ' + (h + k + 2);
+          if (o.MAGNITUD) { var m = canon(/^presi[oó]n relativa$/i.test(o.MAGNITUD) ? 'Presión' : o.MAGNITUD, mags); if (m) o.MAGNITUD = m; else malos.push(fl + ': la magnitud «' + o.MAGNITUD + '» no está en el listado'); }
+          if (o.TIPO_SERVICIO) { var t2 = canon(o.TIPO_SERVICIO, EQ_SERVICIOS); if (t2) o.TIPO_SERVICIO = t2; else malos.push(fl + ': servicio «' + o.TIPO_SERVICIO + '» (debe ser Propio o Tercerizado)'); }
+          pend.push({ o: o, fila: fila });
+        });
+        if (malos.length) throw new Error('El Excel no se cargó: Magnitud y Servicio deben elegirse de la lista. ' + malos.slice(0, 8).join(' · ') + (malos.length > 8 ? ' · y ' + (malos.length - 8) + ' más' : '') + '. Magnitudes válidas: ' + mags.join(', ') + '.');
+        pend.forEach(function(p){
+          var o = p.o, fila = p.fila;
           var it = mapa.ITEM !== undefined ? parseInt(fila[mapa.ITEM], 10) : NaN;
           if (it >= 1 && it <= act.length) { Object.assign(act[it - 1], o); llenas++; }
           else if (Object.keys(o).length) { act.push(Object.assign({ CANTIDAD: 1, TIPO_SERVICIO: 'Propio' }, o)); nuevos++; }
         });
         eqEditor(cont, act);
         toast('Excel cargado: ' + llenas + ' fila(s) actualizadas y ' + nuevos + ' nueva(s). Revise antes de guardar.');
-      } catch (e) { toast(e.message || String(e), 'err'); }
+      } catch (e) { modal('Cargar Excel de equipos', '<div class="aviso err">' + esc(e.message || String(e)) + '</div>'); }
       inp.value = '';
     };
     r.readAsArrayBuffer(f);
@@ -987,7 +1044,7 @@ function isArchivos(files){
 // GCV-FO-004 en Excel: los datos están a la derecha de cada rótulo de la columna A; los equipos debajo de la fila «Item»
 function isLeerExcelSC(wb, nombre){
   var ws = wb.Sheets['Formato'] || wb.Sheets[wb.SheetNames[0]];
-  var filas = imFilasHoja(ws), d = { TIPO_DOCUMENTO: 'SC', archivo: nombre, cliente: {}, CONFORMIDAD: {}, equipos: [] };
+  var filas = imFilasHoja(ws), d = { TIPO_DOCUMENTO: 'SC', archivo: nombre, cliente: {}, CONFORMIDAD: {}, equipos: [], ENTREGA: {}, SITIO: {}, FACTURACION: {} };
   var na = function(v){ v = String(v || '').trim(); return /^n\s*\/?\s*a$/i.test(v) ? '' : v; };
   var valor = function(f){ for (var i = 1; i < f.length; i++) if (na(f[i])) return na(f[i]); return ''; };
   var seccion = '', enEquipos = false, esGCV = false;
@@ -1004,6 +1061,20 @@ function isLeerExcelSC(wb, nombre){
     else if (/^informacion para calibracion en sitio/.test(r)) seccion = 'sitio';
     else if (/^datos para facturacion/.test(r)) seccion = 'factura';
     var v = valor(f);
+    // Secciones de entrega, sitio y facturación (para diligenciar la Nueva solicitud)
+    var sec = seccion === 'entrega' ? d.ENTREGA : seccion === 'sitio' ? d.SITIO : seccion === 'factura' ? d.FACTURACION : null;
+    if (sec && v) {
+      if (/es la misma direccion/.test(r)) sec.MISMA_DIRECCION = v;
+      else if (/correo/.test(r)) sec.CORREO = sec.CORREO || v;
+      else if (/^telefono/.test(r)) sec.TELEFONO = sec.TELEFONO || v;
+      else if (/^ciudad/.test(r)) sec.CIUDAD = v;
+      else if (/^direccion/.test(r)) sec.DIRECCION = v;
+      else if (/cierre contable/.test(r)) sec.CIERRE_CONTABLE = v;
+      else if (/^nit/.test(r)) sec.NIT = v;
+      else if (/persona de contacto/.test(r)) sec.CONTACTO = v;
+      else if (/^nombre|razon social/.test(r)) { if (seccion === 'sitio') sec.CONTACTO = sec.CONTACTO || v; else sec.NOMBRE = sec.NOMBRE || v; }
+    }
+    if (seccion === 'entrega' && /es la misma direccion/.test(r) && !v) { var raw = f.slice(1).filter(function(x){ return String(x || '').trim(); })[0]; if (raw) d.ENTREGA.MISMA_DIRECCION = String(raw).trim(); }
     if (/numero de consecutivo/.test(r)) d.NUM_SC = v;
     else if (/numero de cotizacion/.test(r)) d.NUM_COTIZACION = v;
     else if (/razon social a quien/.test(r)) d.cliente.NOMBRE = v;
@@ -1399,7 +1470,7 @@ function limpiarNueva(){
   nsAcep(); nsTercGate();
   nsEntrega();
   $('ns-ktipo').innerHTML = opciones(CAT.tiposContrato || ['Contrato privado', 'Contrato público', 'Orden de servicio'], 'Contrato privado');
-  ['ns-knum', 'ns-kos', 'ns-kllegada'].forEach(function(i){ setv(i, ''); });
+  ['ns-knum', 'ns-kos', 'ns-kllegada'].forEach(function(i){ setv(i, ''); }); if ($('ns-ksoporte')) $('ns-ksoporte').value = '';
   NS_NUEVO_OK = '';
   var r = document.querySelector('input[name=ns-modo][value=cotizacion]'); if (r) r.checked = true;
   modoNueva();
@@ -1416,10 +1487,23 @@ function modoNueva(){
 // Entrega de certificados: «SI» = misma dirección de la calibración en sitio
 // «SI»: se entrega en la dirección de la calibración en sitio (campos bloqueados). «NO»: todos los datos de entrega son obligatorios.
 function nsEntrega(){
-  var no = val('ns-entmisma') === 'NO', si = val('ns-entmisma') === 'SI';
-  ['ns-entnombre', 'ns-entdir', 'ns-entciudad', 'ns-enttel'].forEach(function(id){ $(id).disabled = si; if (si) setv(id, ''); $(id).closest('label').classList.toggle('req', no); });
-  $('ns-correocert').closest('label').classList.toggle('req', no);
+  var op = val('ns-entmisma'), si = op === 'SI', no = op === 'NO', na = op === 'N/A';
+  var ENT = ['ns-entnombre', 'ns-entdir', 'ns-entciudad', 'ns-enttel'], SIT = ['ns-sitcontacto', 'ns-sitdir', 'ns-sittel', 'ns-sitcorreo'];
+  // SI: entrega y sitio = datos del cliente (bloqueados, se actualizan solos)
+  if (si) {
+    var cli = { 'ns-entnombre': val('ns-contacto') || val('ns-nombre'), 'ns-entdir': val('ns-dir'), 'ns-entciudad': val('ns-ciudad'), 'ns-enttel': val('ns-tel'),
+      'ns-sitcontacto': val('ns-contacto'), 'ns-sitdir': val('ns-dir') + (val('ns-ciudad') ? ', ' + val('ns-ciudad') : ''), 'ns-sittel': val('ns-tel'), 'ns-sitcorreo': val('ns-correo') };
+    Object.keys(cli).forEach(function(id){ setv(id, cli[id]); });
+    if (!val('ns-correocert')) setv('ns-correocert', val('ns-correo'));
+  }
+  ENT.forEach(function(id){ var e = $(id); e.disabled = false; e.readOnly = si; e.closest('label').classList.toggle('req', no || na); e.closest('label').classList.toggle('ns-auto', si); });
+  SIT.forEach(function(id){ var e = $(id); e.readOnly = si; e.disabled = na; if (na) e.value = ''; e.closest('label').classList.toggle('req', !na && id !== 'ns-sitcorreo'); e.closest('label').classList.toggle('ns-auto', si); });
+  $('ns-correocert').closest('label').classList.toggle('req', no || na);
+  $('ns-sitio-card').classList.toggle('ns-bloq', na);
+  $('ns-sitio-est').textContent = si ? '· los mismos datos del cliente (SI)' : (na ? '· no aplica (N/A)' : (no ? '· diligencie a mano' : ''));
 }
+// Con «SI» los datos de entrega y sitio siguen a los del cliente
+['ns-contacto', 'ns-nombre', 'ns-dir', 'ns-ciudad', 'ns-tel', 'ns-correo'].forEach(function(id){ var e = $(id); if (e) e.addEventListener('change', function(){ if (val('ns-entmisma') === 'SI') nsEntrega(); }); });
 // Facturación igual a los datos del cliente
 function nsFacturacion(forzar){
   var pon = function(id, v){ if (v && (forzar || !val(id))) setv(id, v); };
@@ -1429,6 +1513,7 @@ function nsFacturacion(forzar){
 }
 // NIT comparable: solo dígitos y sin dígito de verificación (igual que en el servidor)
 function claveNit(n){ var t = String(n || '').trim(), b = t.indexOf('-') > 0 ? t.slice(0, t.indexOf('-')) : t; return b.replace(/\D/g, '') || t.toUpperCase().replace(/\s+/g, ''); }
+function nsContratoRegistrado(num){ var k = String(num || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return k && contratosDe(val('ns-nit')).some(function(x){ return String(x.NUMERO).toUpperCase().replace(/[^A-Z0-9]/g, '') === k; }); }
 function contratosDe(nit){ var k = claveNit(nit); return (CAT.contratos || []).filter(function(x){ return k && claveNit(x.NIT) === k; }); }
 function pintarContratosCliente(){
   var nit = val('ns-nit');
@@ -1459,7 +1544,7 @@ $('ns-tel').onchange = function(){ if ($('ns-facigual').checked) nsFacturacion(t
 $('ns-knum').onchange = function(){
   var k = contratosDe(val('ns-nit')).filter(function(x){ return String(x.NUMERO).toUpperCase().replace(/[^A-Z0-9]/g, '') === val('ns-knum').toUpperCase().replace(/[^A-Z0-9]/g, ''); })[0];
   if (k) { setv('ns-ktipo', k.TIPO); if (k.VIGENTE === false) toast('El contrato ' + k.NUMERO + ' no está vigente. Actualícelo en Clientes → Contratos.', 'adv'); }
-  else if (val('ns-knum')) toast('Contrato no registrado para este cliente: se registrará con esta orden de servicio.', 'adv');
+  else if (val('ns-knum')) toast('Contrato no registrado para este cliente: adjunte el soporte real del contrato para registrarlo.', 'adv');
 };
 // Antes de crear la solicitud: mismo NIT → se usa el cliente registrado; nombre parecido con otro NIT → se pide confirmación
 function verificarClienteNueva(continuar){
@@ -1508,6 +1593,66 @@ function nsAcep(){
   if (sin) { setv('ns-conf-sol', 'NO'); var cs = $('ns-conf-sol'); if (cs) { cs.dispatchEvent(new Event('change')); cs.disabled = true; } }
   else { var cs2 = $('ns-conf-sol'); if (cs2) cs2.disabled = false; }
 }
+// Al adjuntar el GCV-FO-004 se lee solo (PDF o foto con IA; Excel en el navegador) y se diligencia la solicitud
+function nsAutoLeerFO004(){
+  var inp = $('ns-soporte'), f = inp.files && inp.files[0];
+  if (!f || nsSinFO004()) return;
+  var ext = (f.name.split('.').pop() || '').toLowerCase(), excel = ['xlsx', 'xls', 'xlsm'].indexOf(ext) !== -1;
+  if (ext !== 'pdf' && !excel && !/^image\//.test(f.type)) return;
+  var av = $('ns-acep-av'), pinta = function(cls, t){ av.innerHTML = '<div class="aviso ' + cls + '">' + t + '</div>'; };
+  pinta('info', '⏳ Leyendo el GCV-FO-004 ' + (excel ? '' : 'con IA (puede tardar hasta un minuto)') + '…');
+  var err = function(e){ pinta('adv', 'No se pudo leer el formato automáticamente (' + esc(e && e.message ? e.message : String(e)) + '). Diligencie los datos a mano; el archivo queda como soporte.'); };
+  nsLeerArchivo('ns-soporte', function(adj){
+    if (!adj) return;
+    if (excel) {
+      imCargarXLSX(function(){
+        try { srv('ventasPrepararSolicitud', [isLeerExcelSC(XLSX.read(Uint8Array.from(atob(adj.base64), function(ch){ return ch.charCodeAt(0); }), { type: 'array', cellNF: true }), f.name)], nsAplicarFO004, err); }
+        catch (e) { err(e); }
+      });
+    } else srv('ventasLeerSolicitudArchivo', [adj.base64, adj.mime, f.name], nsAplicarFO004, err);
+  });
+}
+function nsAplicarFO004(d){
+  d = d || {};
+  var n = 0, pon = function(id, v){ if (v !== undefined && v !== null && String(v).trim() !== '' && $(id)) { setv(id, String(v).trim()); n++; } };
+  var c = d.cliente || {}, en = d.ENTREGA || {}, si = d.SITIO || {}, fa = d.FACTURACION || {}, cf = d.CONFORMIDAD || {};
+  if (d.TERCERIZADO_A_IMC && !val('ns-terc')) { pon('ns-terc', d.TERCERIZADO_A_IMC); $('ns-terc').dispatchEvent(new Event('change')); }
+  pon('ns-nombre', c.NOMBRE); pon('ns-dir', c.DIRECCION); pon('ns-ciudad', c.CIUDAD); pon('ns-contacto', c.CONTACTO); pon('ns-tel', c.TELEFONO); pon('ns-correo', c.CORREO);
+  if (!val('ns-nit')) pon('ns-nit', c.NIT);
+  if (d.NUM_SC && !val('ns-acepnum')) pon('ns-acepnum', d.NUM_SC);
+  if (en.MISMA_DIRECCION) pon('ns-entmisma', en.MISMA_DIRECCION);
+  pon('ns-correocert', en.CORREO);
+  if (en.MISMA_DIRECCION !== 'SI') { pon('ns-entnombre', en.NOMBRE); pon('ns-entdir', en.DIRECCION); pon('ns-entciudad', en.CIUDAD); pon('ns-enttel', en.TELEFONO); }
+  if (en.MISMA_DIRECCION === 'NO') { pon('ns-sitcontacto', si.CONTACTO); pon('ns-sitdir', si.DIRECCION); pon('ns-sittel', si.TELEFONO); pon('ns-sitcorreo', si.CORREO); }
+  if (fa.NOMBRE || fa.NIT) $('ns-facigual').checked = false;
+  pon('ns-facnombre', fa.NOMBRE); pon('ns-facnit', fa.NIT); pon('ns-factel', fa.TELEFONO); pon('ns-correofac', fa.CORREO); pon('ns-faccierre', fa.CIERRE_CONTABLE);
+  nsEntrega();
+  // Conformidad: solo si el cliente la pidió en el formato
+  var csol = $('ns-conf-sol');
+  if (csol && (cf.SOLICITA === 'SI' || cf.SOLICITA === 'NO')) {
+    setv('ns-conf-sol', cf.SOLICITA === 'SI' ? 'SÍ' : 'NO'); csol.dispatchEvent(new Event('change')); n++;
+    if (cf.SOLICITA === 'SI') {
+      var nm = document.querySelector('#ns-conf [data-c=NORMA]') || $('ns-conf-norma'), rg = document.querySelector('#ns-conf [data-c=REGLA]') || $('ns-conf-regla');
+      if (nm && cf.NORMA) { nm.value = cf.NORMA; nm.dispatchEvent(new Event('input')); }
+      if (rg && cf.REGLA) { rg.value = cf.REGLA; rg.dispatchEvent(new Event('change')); }
+    }
+  }
+  // Equipos: se completan las filas que ya trae la cotización (en orden); las que sobren se agregan
+  var leidos = (d.equipos || []).filter(function(e){ return e.EQUIPO || e.SERIE; }), ne = 0;
+  if (leidos.length) {
+    var act = eqLeer('ns-equipos').filter(function(e){ return e.EQUIPO || e.MAGNITUD; }), campos = ['MARCA', 'MODELO', 'SERIE', 'CODIGO_INVENTARIO', 'UBICACION', 'PUNTOS_CALIBRACION'];
+    var filas = [];
+    leidos.forEach(function(e){ for (var k = 0; k < Math.max(1, Math.round(Number(e.CANTIDAD) || 1)); k++) filas.push(e); });
+    filas.forEach(function(e, i){
+      if (i < act.length) { campos.forEach(function(k){ if (e[k]) act[i][k] = e[k]; }); if (!act[i].EQUIPO && e.EQUIPO) act[i].EQUIPO = e.EQUIPO; if (!act[i].MAGNITUD && e.MAGNITUD) act[i].MAGNITUD = e.MAGNITUD; }
+      else act.push(Object.assign({ CANTIDAD: 1, TIPO_SERVICIO: 'Propio' }, e, { CANTIDAD: 1 }));
+      ne++;
+    });
+    eqEditor('ns-equipos', act);
+  }
+  nsAcep();
+  $('ns-acep-av').innerHTML = '<div class="aviso ok">✅ GCV-FO-004' + (d.NUM_SC ? ' <b>' + esc(d.NUM_SC) + '</b>' : '') + ' leído' + (d.modelo ? ' con IA' : '') + ': ' + n + ' campo(s) y ' + ne + ' equipo(s) diligenciados. Revise los datos antes de crear la solicitud; el archivo queda como soporte.</div>';
+}
 function nsLeerArchivo(id, cb){
   var inp = $(id), f = inp && inp.files && inp.files[0];
   if (!f) return cb(null);
@@ -1534,14 +1679,16 @@ function nsFaltanFO004(f, eqs, conContrato){
   if (!conContrato && nsSinFO004()) {
     pide(f.NUM_COTIZACION, 'Número de cotización'); pide(eqs.length, 'Al menos un equipo a calibrar');
     if (val('ns-acep') !== 'Verbal') pide(val('ns-acepnum') || ($('ns-soporte').files || []).length, 'N° o soporte de la aceptación (' + val('ns-acep') + ')');
+    if (val('ns-acep') === 'Contrato' && val('ns-acepnum') && !nsContratoRegistrado(val('ns-acepnum'))) pide(($('ns-soporte').files || []).length, 'El contrato «' + val('ns-acepnum') + '» no está registrado para este cliente: adjunte el soporte real del contrato');
     eqs.forEach(function(e, i){ if (!String(e.EQUIPO || '').trim()) x.push('Equipo ' + (i + 1) + ': equipo'); });
     return x;
   }
   pide(conContrato || f.NUM_COTIZACION, 'Número de cotización');
   pide(f.CERT_NOMBRE, 'Nombre o razón social a quién se le emitirá el certificado'); pide(f.CERT_DIRECCION, 'Dirección (certificados)'); pide(f.CERT_CIUDAD, 'Ciudad (certificados)');
   pide(f.CERT_CONTACTO, 'Nombre del cliente o contacto'); pide(f.CERT_TELEFONO || f.CERT_CORREO, 'Teléfono o correo electrónico');
-  if (f.ENTREGA_MISMA_DIRECCION === 'NO') { pide(f.ENTREGA_NOMBRE, 'Entrega: nombre'); pide(f.ENTREGA_DIRECCION, 'Entrega: dirección'); pide(f.ENTREGA_CIUDAD, 'Entrega: ciudad'); pide(f.ENTREGA_TELEFONO, 'Entrega: teléfono'); pide(f.ENTREGA_CORREO, 'Entrega: correo electrónico'); }
-  pide(f.SITIO_CONTACTO, 'Calibración en sitio: persona de contacto'); pide(f.SITIO_DIRECCION, 'Calibración en sitio: dirección'); pide(f.SITIO_TELEFONO, 'Calibración en sitio: teléfono');
+  pide(f.ENTREGA_MISMA_DIRECCION, '¿Es la misma dirección de la calibración en sitio? (SI / NO / N/A)');
+  if (f.ENTREGA_MISMA_DIRECCION === 'NO' || f.ENTREGA_MISMA_DIRECCION === 'N/A') { pide(f.ENTREGA_NOMBRE, 'Entrega: nombre'); pide(f.ENTREGA_DIRECCION, 'Entrega: dirección'); pide(f.ENTREGA_CIUDAD, 'Entrega: ciudad'); pide(f.ENTREGA_TELEFONO, 'Entrega: teléfono'); pide(f.ENTREGA_CORREO, 'Entrega: correo electrónico'); }
+  if (f.ENTREGA_MISMA_DIRECCION !== 'N/A') { pide(f.SITIO_CONTACTO, 'Calibración en sitio: persona de contacto'); pide(f.SITIO_DIRECCION, 'Calibración en sitio: dirección'); pide(f.SITIO_TELEFONO, 'Calibración en sitio: teléfono'); }
   pide(f.FACT_NOMBRE, 'Facturación: nombre o razón social'); pide(f.FACT_NIT, 'Facturación: NIT'); pide(f.FACT_TELEFONO, 'Facturación: teléfono');
   pide(f.FACT_CORREO, 'Facturación: correo para radicación de facturas'); pide(f.FACT_CIERRE_CONTABLE, 'Facturación: fecha del cierre contable');
   pide(eqs.length, 'Al menos un equipo a calibrar');
@@ -1568,6 +1715,9 @@ function guardarSolicitud(){
   if (modoContrato()) {
     datos.contrato = { TIPO: val('ns-ktipo'), NUMERO: val('ns-knum'), ORDEN_SERVICIO: val('ns-kos'), F_LLEGADA_EQUIPOS: val('ns-kllegada') };
     if (!datos.contrato.NUMERO){ toast('Indique el número del contrato u orden de servicio.', 'err'); return; }
+    if (datos.contrato.TIPO !== 'Orden de servicio' && !nsContratoRegistrado(datos.contrato.NUMERO) && !($('ns-ksoporte').files || []).length) {
+      modal('Soporte del contrato', '<div class="aviso err">El contrato «' + esc(datos.contrato.NUMERO) + '» no está registrado para este cliente. Adjunte el soporte real del contrato (PDF o imagen) para registrarlo.</div>'); return;
+    }
   }
   var faltan = nsFaltanFO004(fo4, datos.equipos, !!datos.contrato);
   var cantEq = datos.equipos.reduce(function(a, e){ return a + (Number(e.CANTIDAD) || 1); }, 0);
@@ -1579,7 +1729,9 @@ function guardarSolicitud(){
     // El cliente pudo cambiar por el registrado
     datos.cliente.NIT = val('ns-nit'); datos.cliente.NOMBRE = val('ns-nombre');
     if (NS_NUEVO_OK && NS_NUEVO_OK === claveNit(datos.cliente.NIT)) datos.cliente.CONFIRMAR_NUEVO = true;
-    nsLeerArchivo('ns-soporte', function(adj){ if (adj && !datos.contrato) datos.soporteAceptacion = adj; crearSolicitud(datos); });
+    nsLeerArchivo('ns-soporte', function(adj){ if (adj && !datos.contrato) datos.soporteAceptacion = adj;
+      if (!datos.contrato) { crearSolicitud(datos); return; }
+      nsLeerArchivo('ns-ksoporte', function(ak){ if (ak) datos.soporteContrato = ak; crearSolicitud(datos); }); });
   });
 }
 function crearSolicitud(datos){
@@ -1620,6 +1772,30 @@ function exportarCSV(){
 var HITOS = [[['F_COTIZADA','F_REVISION','FECHA_RECEPCION'],'Cotización'],[['F_SOLICITUD_CAL','F_ACEPTADA'],'Solicitud de calibración aceptada'],
   [['F_PROGRAMADA'],'Programada (estimada)'],[['F_LLEGADA_EQUIPOS'],'Llegada equipos'],[['F_EJECUCION'],'Ejecución'],[['F_RESULTADOS'],'Resultados'],
   [['F_ENTREGADA'],'Entregada'],[['F_FACTURADA'],'Facturada']];
+// Seguimiento del Almacén debajo de los hitos «Llegada equipos» y «Ejecución» (clic: estado de cada equipo)
+var SIT_VENTAS = { 'En almacén': 'Almacén', 'En área técnica': 'Laboratorio', 'En tercero': 'En el tercero', 'Listo para despacho': 'Despacho (listo)', 'Despachado': 'Despachado', 'En sitio': 'En sitio' };
+function hitoAlmacen(s, campo){
+  var a = s.AVANCE_ALMACEN; if (!a || !a.etapas) return '';
+  if (campo === 'F_LLEGADA_EQUIPOS') return '<br><small>' + a.recibidos + (a.esperado ? ' de ' + a.esperado : '') + ' recibido(s)</small>';
+  if (campo !== 'F_EJECUCION') return '';
+  var e = a.etapas, p = [['Almacén', e.almacen], ['Laboratorio', e.laboratorio], ['Tercero', e.tercero], ['En sitio', e.sitio], ['Despacho', e.despacho], ['Despachado', e.despachado]].filter(function(x){ return x[1]; });
+  return '<br><a href="javascript:void(0)" class="hito-alm" onclick="verEjecucion()" title="Ver el estado de cada equipo">' + (p.length ? p.map(function(x){ return esc(x[0]) + ' ' + x[1]; }).join(' · ') : 'Ver equipos') + ' ▸</a>';
+}
+function verEjecucion(){
+  var s = DET.solicitud, a = s.AVANCE_ALMACEN; if (!a) return;
+  var e = a.etapas || {}, k = function(t, n, c){ return '<div style="flex:1;min-width:95px;border:1px solid var(--borde);border-left:4px solid ' + c + ';border-radius:8px;padding:6px 8px"><small>' + t + '</small><div style="font-size:20px;font-weight:700">' + (n || 0) + '</div></div>'; };
+  var h = '<p class="ayuda">' + esc(s.NUM_OT) + ' · ' + esc(a.resumen) + '. Información del Almacén (CS-FO-001 y MT-FO-014), en tiempo real.</p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px">' + k('Almacén', e.almacen, '#2563eb') + k('Laboratorio', e.laboratorio, '#7c3aed') + (e.tercero ? k('En el tercero', e.tercero, '#0891b2') : '') +
+    (e.sitio ? k('En sitio', e.sitio, '#0891b2') : '') + k('Despacho (listo)', e.despacho, '#d97706') + k('Despachado', e.despachado, '#16a34a') + (a.esperado > a.recibidos ? k('Por recibir', a.esperado - a.recibidos, '#94a3b8') : '') + '</div>' +
+    '<div class="tabla-cont" style="max-height:55vh"><table><thead><tr><th>Código interno</th><th>Equipo</th><th>Serie / inventario</th><th>Situación</th><th>N° certificado</th><th>Ingreso al laboratorio</th><th>Retorno</th><th>Despacho</th></tr></thead><tbody>' +
+    (a.detalle || []).map(function(x){
+      return '<tr><td><b>' + esc(x.codigoInterno) + '</b></td><td>' + esc(x.equipo) + '<br><small>' + esc([x.marca, x.modelo].filter(Boolean).join(' · ')) + '</small></td><td>' + esc(x.serie) + (x.inventario ? '<br><small>Inv. ' + esc(x.inventario) + '</small>' : '') + '</td>' +
+        '<td>' + esc(SIT_VENTAS[x.situacion] || x.situacion) + '</td><td>' + (x.certificado ? '<b style="color:#1f4e79">' + esc(x.certificado) + '</b>' : '<small>—</small>') + '</td>' +
+        '<td>' + fFecha(x.fechaActividad) + (x.responsable ? '<br><small>' + esc(x.responsable) + '</small>' : '') + '</td><td>' + fFecha(x.fechaDevolucion) + '</td><td>' + fFecha(x.fechaSalida) + (x.acta ? '<br><small>' + esc(x.acta) + '</small>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+  modal('Estado de la ejecución · ' + s.NUM_OT, h);
+  var mm = document.querySelector('#modal .modal'); if (mm) mm.style.width = 'min(1040px,100%)';
+}
 function hitoFecha(s, campos){ for (var i = 0; i < campos.length; i++) if (s[campos[i]]) return s[campos[i]]; return ''; }
 
 function abrirDetalle(id){
@@ -1695,7 +1871,7 @@ function pintarDetalle(sub){
   if (s.NUM_CONTRATO) flags += '<div class="aviso info">' + esc(s.TIPO_ACEPTACION) + ' N° <b>' + esc(s.NUM_CONTRATO) + '</b>: este número reemplaza al de la cotización en la orden de trabajo interna (5.7).</div>';
   h += flags;
   h += '<div class="hitos">' + HITOS.map(function(x){ var f = hitoFecha(s, x[0]), venc = x[0][0] === 'F_PROGRAMADA' && s.LLEGADA_VENCIDA;
-      return '<div class="hito' + (f ? ' hecho' : '') + (venc ? ' vencido' : '') + '"' + (venc ? ' title="Los equipos no han llegado en la fecha estimada"' : '') + '><b>' + esc(x[1]) + '</b>' + fFecha(f) + (venc ? '<br><small style="color:var(--rojo);font-weight:700">⚠ sin llegada</small>' : '') + '</div>'; }).join('') +
+      return '<div class="hito' + (f ? ' hecho' : '') + (venc ? ' vencido' : '') + '"' + (venc ? ' title="Los equipos no han llegado en la fecha estimada"' : '') + '><b>' + esc(x[1]) + '</b>' + fFecha(f) + (venc ? '<br><small style="color:var(--rojo);font-weight:700">⚠ sin llegada</small>' : '') + hitoAlmacen(s, x[0][0]) + '</div>'; }).join('') +
        '<div class="hito' + (s.F_COMPROMISO ? ' hecho' : '') + '"><b>Compromiso</b>' + fFecha(s.F_COMPROMISO) + '</div></div>' + rutaHtml(s) + '</div>';
 
   // Con cotización la revisión (5.2) ya se hizo al cotizar: en su lugar se reparte lo cotizado entre laboratorio y sitio
